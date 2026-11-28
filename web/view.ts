@@ -81,7 +81,7 @@ export function home() {
     <li>${icon('spark')}<span><strong>${t('Elige tus minijuegos', 'Pick your minigames')}</strong><small>${t('Arma tu lista o deja que Party rápido elija.', 'Build your playlist or let Quick Party pick.')}</small></span></li>
   </ul>
   <section id="como" class="lineup" aria-labelledby="lineup-heading" tabindex="-1">
-    <div class="lineup-heading"><h2 id="lineup-heading">${GAME_KEYS.length} ${t('minijuegos', 'minigames')}</h2><p>${t('Pasa el mouse o mantén presionada una tarjeta para ver cómo se juega.', 'Hover or press and hold a card to see it in action.')}</p></div>
+    <div class="lineup-heading"><h2 id="lineup-heading">${GAME_KEYS.length} ${t('minijuegos', 'minigames')}</h2><p>${t('Pasa el mouse o mantén presionada una tarjeta para ver su vista previa cuando esté disponible.', 'Hover or press and hold a card to see its preview where available.')}</p></div>
     <ul class="gallery">${GAME_KEYS.map((game) => `<li class="game-tile" tabindex="0">${gameTile(game)}</li>`).join('')}</ul>
   </section>`
 }
@@ -118,7 +118,7 @@ function matchSetup(state: Snapshot) {
   const start = state.playlist === 'party' ? t('Jugar Party rápido', 'Play Quick Party') : t(`Jugar ${selected.length} ${selected.length === 1 ? 'minijuego' : 'minijuegos'}`, `Play ${selected.length} ${selected.length === 1 ? 'minigame' : 'minigames'}`)
   return `<div class="match-setup">
     <div class="match-heading"><h3>${t('Minijuegos', 'Minigames')}</h3><span class="ready-count">${t(`${ready} de ${connected.length} listos`, `${ready} of ${connected.length} ready`)}</span></div>
-    <p class="gallery-help">${t('Marca tus juegos en orden. Mantén presionado para verlos en acción.', 'Pick your games in order. Press and hold to see them in action.')}</p>
+    <p class="gallery-help">${t('Marca tus juegos en el orden en que quieran jugarlos.', 'Pick games in the order you want to play them.')}</p>
     <button class="game-choice quick-party" data-action="playlist" data-id="party" aria-pressed="${state.playlist === 'party'}">${icon('spark')}<span>${t('Party rápido', 'Quick Party')}<small>${t(`${PARTY_ROUNDS} rondas al azar`, `${PARTY_ROUNDS} random rounds`)}</small></span></button>
     <div class="gallery selectable-gallery" role="group" aria-label="${t('Seleccionar minijuegos', 'Select minigames')}">
       ${GAME_KEYS.map((game) => {
@@ -234,6 +234,30 @@ function finished(state: Snapshot) {
   </section>`
 }
 
+function whoRound(state: Snapshot) {
+  const who = state.round!.who!
+  const question = escape(who.question[language()])
+  const candidates = state.players.filter(({ id }) => who.candidates.includes(id))
+  const voting = state.phase === 'whoVote'
+  const host = state.you.role === 'host'
+  const title = `<p class="eyebrow">${t('Entre rondas', 'Between rounds')}</p><h1>${question}</h1>`
+  if (voting && host) return `<div class="stage-center who-stage">${title}<p>${t('Voten desde el teléfono.', 'Vote on your phone.')}</p><p class="round-progress">${icon('people')} <strong data-progress>${fraction(who.answered, candidates.length)}</strong> ${t('votaron', 'voted')}</p></div>`
+  if (voting) {
+    if (who.ownVote) return `${title}<p role="status">${t('Voto registrado. Mira la tele para el resultado.', 'Vote recorded. Watch the TV for the result.')}</p>`
+    if (!who.candidates.includes(state.you.id!)) return `${title}<p>${t('Mira la tele para el resultado.', 'Watch the TV for the result.')}</p>`
+    return `${title}<div class="vote-list">${candidates.map((player) => `<button data-action="whoVote" data-id="${player.id}">${avatar(player)}<span>${escape(player.name)}</span></button>`).join('')}</div>`
+  }
+  const tally = who.tally ?? {}
+  const best = Math.max(0, ...Object.values(tally))
+  const sorted = [...candidates].sort((a, b) => (tally[b.id] ?? 0) - (tally[a.id] ?? 0))
+  const results = !best ? `<p>${t('No hubo votos.', 'Nobody voted.')}</p>`
+    : `<ul class="who-results">${sorted.map((player) => {
+      const votes = tally[player.id] ?? 0
+      return `<li${votes === best ? ' class="who-most-voted"' : ''}>${avatar(player, votes === best ? 'happy' : 'idle')}<strong>${escape(player.name)}</strong><span>${votes} ${votes === 1 ? t('voto', 'vote') : t('votos', 'votes')}</span></li>`
+    }).join('')}</ul>`
+  return `<div class="${host ? 'stage-center ' : ''}who-stage">${title}${results}</div>`
+}
+
 function hostRound(state: Snapshot) {
   const round = state.round!
   const game = gameCopy(round.game)
@@ -250,7 +274,9 @@ function hostRound(state: Snapshot) {
   if (state.phase === 'show' || state.phase === 'play' || state.phase === 'reveal') body = hostStep(state)
   if (state.phase === 'live') body = `<div class="live-wrap"><canvas id="live-canvas" width="1600" height="900" role="img" aria-label="${t('Pista de', 'Arena for')} ${game.name}"></canvas><div><ol class="live-legend" id="live-legend" aria-label="${t('Marcador en vivo', 'Live scoreboard')}"></ol>${round.game === 'sumo' ? '<p id="live-event" class="live-event" role="status"></p>' : ''}</div></div>`
   if (state.phase === 'result') body = `<div class="result-grid"><div><h1>${t('Resultado de la ronda', 'Round results')}</h1>${roundSummary(state)}<p>${nextRoundCopy(round)}</p>${round.game === 'draw' && round.drawings?.length ? drawings(state, false) : ''}</div>${scoreboard(state)}</div>`
-  return `<section class="stage stage-${state.phase} game-${round.game}"><header class="stage-header"><span>${roundText(state)} <span aria-hidden="true">·</span> ${game.name}</span>${state.phase === 'intro' ? '' : timer(state)}</header>${body}</section>`
+  if (round.who) body = whoRound(state)
+  const heading = round.who ? t('¿Quién del grupo?', 'Who in the group?') : `${roundText(state)} <span aria-hidden="true">·</span> ${game.name}`
+  return `<section class="stage stage-${state.phase} game-${round.game}"><header class="stage-header"><span>${heading}</span>${state.phase === 'intro' ? '' : timer(state)}</header>${body}</section>`
 }
 
 function drawPad(prompt: string) {
@@ -282,16 +308,23 @@ function playerRound(state: Snapshot) {
     case 'show': case 'play': case 'reveal': body = playerStep(state); break
     case 'live': {
       const me = state.players.find(({ id }) => id === state.you.id)!
-      const boost = round.game === 'sumo' ? t('Empujón', 'Shove') : t('Acelerón', 'Boost')
+      const move = round.game === 'basket' ? t('Mover a los lados', 'Move sideways') : t('Mover', 'Move')
+      const boosts: Partial<Record<Game, [string, string]>> = {
+        sumo: ['Empujón', 'Shove'], throne: ['Empujón', 'Shove'], tiles: ['Saltar', 'Jump'], trail: ['Saltar', 'Jump'],
+        fishing: ['Lanzar anzuelo', 'Cast'], goal: ['Patear', 'Kick'], dodge: ['Lanzar pelota', 'Throw'],
+      }
+      const boost = t(...(boosts[round.game] ?? ['Acelerón', 'Boost']))
       body = `<div id="live-pad" class="live-pad">
-        <div class="stick-zone"><div class="stick" aria-hidden="true"><div class="knob"></div></div><span class="stick-label">${t('Mover', 'Move')}</span></div>
+        <div class="stick-zone"><div class="stick" aria-hidden="true"><div class="knob"></div></div><span class="stick-label">${move}</span></div>
         <p class="live-hint">${avatar(me)} <span>${t('En la tele eres', 'On the TV you are')} ${escape(ghostName(me))}.</span></p>
-        <button class="live-button" aria-label="${boost}. ${t('También con la barra espaciadora.', 'You can also press Space.')}">${icon(round.game === 'sumo' ? 'sumo' : 'turbo')}<span>${boost}</span></button></div>`
+        <button class="live-button" aria-label="${boost}. ${t('También con la barra espaciadora.', 'You can also press Space.')}">${icon(boosts[round.game] ? round.game : 'turbo')}<span>${boost}</span></button></div>`
       break
     }
     case 'result': body = `<h1>${t('Resultado de la ronda', 'Round results')}</h1>${roundSummary(state)}${scoreboard(state)}<p class="subtle">${nextRoundCopy(round)}</p>`; break
+    case 'whoVote': case 'whoReveal': body = whoRound(state); break
   }
-  return `<section class="control-panel controller-round panel-${state.phase} game-${round.game}"><header class="stage-header"><span>${roundText(state)} <span aria-hidden="true">·</span> ${game.name}</span>${timer(state)}</header><p class="rotate-hint">${icon('rotate')} ${t('Gira el teléfono para jugar en horizontal.', 'Turn your phone sideways to play.')}</p>${body}</section>`
+  const heading = round.who ? t('¿Quién del grupo?', 'Who in the group?') : `${roundText(state)} <span aria-hidden="true">·</span> ${game.name}`
+  return `<section class="control-panel controller-round panel-${state.phase} game-${round.game}"><header class="stage-header"><span>${heading}</span>${timer(state)}</header><p class="rotate-hint">${icon('rotate')} ${t('Gira el teléfono para jugar en horizontal.', 'Turn your phone sideways to play.')}</p>${body}</section>`
 }
 
 /** Ropero del teléfono: cada botón muestra tu fantasma con esa prenda puesta. */

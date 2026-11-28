@@ -15,6 +15,18 @@ const ENGLISH_GAMES: Record<Game, { name: string; label: string; rule: string }>
   turbo: { name: 'Turbo', label: 'Speed', rule: 'Alternate the left and right buttons as fast as you can. Tapping the same side twice will not count.' },
   sumo: { name: 'Shove Off', label: 'Action', rule: 'Use the joystick to move and knock other players off the platform. Tap the boost button to shove. You gain points for knockouts and lose points for falling.' },
   paint: { name: 'Paint Party', label: 'Action', rule: 'Move with the joystick to paint the board in your color. You can paint over other players’ tiles. Tap the button for a boost.' },
+  tag: { name: 'Tag', label: 'Chase', rule: 'Run from the player who is it. Tag someone else if you’re it. Boost to catch up or make an escape.' },
+  hail: { name: 'Hailstorm', label: 'Dodge', rule: 'Get away from the shadows before the hail lands. A hit freezes you briefly. Boost to get out of the way.' },
+  tiles: { name: 'Falling Tiles', label: 'Survival', rule: 'Tiles crack when you step on them and fall moments later. Jump across gaps and stay on the board.' },
+  throne: { name: 'The Throne', label: 'Territory', rule: 'Score by standing alone in the circle. Shove other players out of your way. The circle moves every eight seconds.' },
+  chairs: { name: 'Musical Chairs', label: 'Reflexes', rule: 'Move while the light is green. When it turns red, race to an empty cushion. Whoever misses out is eliminated.' },
+  basket: { name: 'Fruit Basket', label: 'Collecting', rule: 'Move your basket sideways. Catch fruit, grab golden fruit and dodge rocks. Boost to get there in time.' },
+  trail: { name: 'Light Trails', label: 'Survival', rule: 'You move continuously. Steer clear of walls and every trail, including your own. Jump to cross a trail.' },
+  fishing: { name: 'Gone Fishing', label: 'Precision', rule: 'Move your boat over a fish’s shadow and cast. If it stays underneath, you catch it. Bigger fish score more.' },
+  goal: { name: 'Own Goal', label: 'Sports', rule: 'Defend your goal and kick into the others. Score for the last touch before a goal and lose a point if the ball goes into yours.' },
+  dodge: { name: 'Dodgeball', label: 'Aim', rule: 'Pick up a ball, aim with the joystick and throw it. Hits earn points, and getting hit costs you.' },
+  higher: { name: 'Higher or Lower?', label: 'Trivia', rule: 'Compare the two things on the TV. Guess if the second number is higher or lower. Get all six right for a bonus.' },
+  estimate: { name: 'Best Guess', label: 'Estimation', rule: 'Enter your estimate on your phone. The closer you get to the right answer, the more points you score.' },
 }
 
 export const gameCopy = (game: Game) => language() === 'en' ? ENGLISH_GAMES[game] : GAMES[game]
@@ -35,6 +47,7 @@ const ENGLISH_NOTICES = new Map(Object.entries({
   "Tu acceso a esta sala ya no es válido.": "Your access to this room is no longer valid.",
   "No pudimos leer tu tiempo.": "Could not read your time.",
   "Escribe un número del 0 al 99.": "Enter a number from 0 to 99.",
+  "Escribe un número entero del 0 al 9999999.": "Enter a whole number from 0 to 9999999.",
   "Elige una de las cuatro opciones.": "Choose one of the four options.",
   "Elige una de las opciones.": "Choose one of the options.",
   "Escribe una definición.": "Write a definition.",

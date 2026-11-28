@@ -1,6 +1,6 @@
 # 20 ideas de minijuegos para JuegoParty
 
-**Estado**: propuesta sin probar. Son ideas sencillas para rehacer a mano. No forman parte del juego publicado ni reemplazan [minijuegos.md](minijuegos.md), que describe los 13 juegos actuales.
+**Estado**. Los primeros doce se incorporaron al catálogo de JuegoParty. Del 13 al 20 siguen como propuestas. La estructura común de las rondas está en [minijuegos.md](minijuegos.md).
 
 Son 10 juegos de acción con joystick y 10 juegos sociales o de cabeza, para equilibrar un catálogo que hoy tiene solo 2 de acción. La mayoría parte de géneros clásicos de patio, de feria o de party games: la mancha, las sillas musicales, el trile, la subasta. Varios de esos géneros también aparecen en Iron Thumbs y en otros juegos del estilo. Las reglas, los nombres y los valores de esta lista son propios.
 

@@ -9,6 +9,37 @@
 .game-icon.turbo { background: #ffd6c1; color: #7a2f0b; }
 .game-icon.sumo { background: #ffd6df; color: #762137; }
 .game-icon.paint { background: #d4f2c8; color: #275d1b; }
+.game-icon.tag, .game-icon.dodge { background: #ffd6df; color: #762137; }
+.game-icon.hail, .game-icon.fishing { background: #d7f2fb; color: #15536c; }
+.game-icon.tiles, .game-icon.goal { background: #d4f2c8; color: #275d1b; }
+.game-icon.throne, .game-icon.basket, .game-icon.estimate { background: #ffebbf; color: #794708; }
+.game-icon.chairs, .game-icon.trail, .game-icon.higher { background: #e6dcff; color: #4c2892; }
+
+.who-stage h1 { max-width: 24ch; margin-inline: auto; text-wrap: balance; }
+.who-results {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: .65rem;
+  width: min(100%, 52rem);
+  margin: 1rem auto 0;
+  padding: 0;
+  list-style: none;
+}
+.who-results li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: .55rem;
+  align-items: center;
+  padding: .55rem .75rem;
+  border: 1px solid #d9c9f7;
+  border-radius: 1rem;
+  background: #fff;
+  text-align: left;
+}
+.who-results li.who-most-voted { background: #edf8a4; border-color: #a3b846; }
+.who-results .avatar { grid-row: span 2; }
+.who-results strong { overflow-wrap: anywhere; }
+.who-results li > span:last-child { font-size: .95em; }
 .lineup ul { grid-template-columns: repeat(auto-fill, minmax(min(100%, 215px), 1fr)); row-gap: .35rem; }
 .lineup li { padding: .5rem .9rem; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

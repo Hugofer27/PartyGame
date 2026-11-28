@@ -24,7 +24,7 @@ En el teléfono, el botón de pantalla completa intenta activar el modo horizont
 
 ## Minijuegos
 
-Hay 13 minijuegos. Cada ronda reparte hasta 100 puntos por persona. Las reglas completas, la puntuación y los valores de ajuste están en [docs/minijuegos.md](docs/minijuegos.md).
+Hay 25 minijuegos. Cada ronda reparte hasta 100 puntos por persona. Las reglas y la puntuación están en [docs/minijuegos.md](docs/minijuegos.md).
 
 - **Dibujo a ciegas**. Dibuja la consigna, mira la revelación en la tele y vota por otro dibujo. Entre dos, cada dibujo enviado suma puntos.
 - **El infiltrado**. Da una pista en voz alta sobre tu palabra privada y vota por quien creas que recibió la palabra distinta. Para tres o más personas.
@@ -39,10 +39,24 @@ Hay 13 minijuegos. Cada ronda reparte hasta 100 puntos por persona. Las reglas c
 - **Turbo**. Alterna izquierda y derecha lo más rápido que puedas.
 - **A empujones**. Usa el teléfono como joystick y saca a los demás de la pista.
 - **Pintarrajo**. Usa el teléfono como joystick y pinta la pista de tu color.
+- **La mancha**. Aléjate de quien la tiene y pásala tocando a otra persona. Desde tres jugadores.
+- **Granizo**. Esquiva las piedras guiándote por sus sombras en la pista.
+- **Baldosas**. Salta los huecos y sigue en pie mientras se cae el piso.
+- **El trono**. Ocupa el círculo a solas y empuja a quien intente entrar.
+- **Silla libre**. Corre a un cojín cuando cambie la luz. Desde tres jugadores.
+- **Canasta**. Atrapa frutas, busca las doradas y esquiva las piedras.
+- **Estela**. Guía tu ficha en movimiento y salta para cruzar los rastros.
+- **Anzuelo**. Acércate a la sombra de un pez y lanza el anzuelo.
+- **Portería propia**. Defiende tu arco y patea hacia el de otra persona.
+- **Quemados**. Recoge las pelotas, apunta y lánzalas.
+- **¿Más o menos?**. Compara dos datos y acierta si el segundo valor es mayor o menor.
+- **Al tanteo**. Envía la estimación más cercana a la respuesta.
 
 La tele pone música y efectos de sonido. Se activan con el primer toque en la tele y se silencian desde la barra superior.
 
-Elige una secuencia desde la galería o usa **Party rápido** para jugar cinco minijuegos distintos al azar con un marcador común. En A empujones y Pintarrajo la tele simula la acción y cada teléfono manda su joystick. En una compu, las flechas o WASD mueven la ficha y la barra espaciadora usa el botón. En Turbo, las flechas izquierda y derecha también cuentan. Las instrucciones y los resultados tienen su propia cuenta regresiva. Desde el marcador final, el anfitrión puede arrancar la revancha de inmediato o volver a la sala para elegir otros juegos. Los dos caminos conservan el código y a los jugadores.
+Elige una secuencia desde la galería o usa **Party rápido** para jugar cinco minijuegos distintos al azar con un marcador común. Entre rondas, con dos o más personas conectadas, el grupo puede votar desde el teléfono en «¿Quién del grupo?» y ver el recuento en la tele. Esos votos no afectan el marcador.
+
+En los juegos de acción la tele simula la partida y cada teléfono manda su joystick. En una compu, las flechas o WASD mueven la ficha y la barra espaciadora usa el botón. En Turbo, las flechas izquierda y derecha también cuentan. Las instrucciones y los resultados tienen su propia cuenta regresiva. Desde el marcador final, el anfitrión puede arrancar la revancha de inmediato o volver a la sala para elegir otros juegos. Los dos caminos conservan el código y a los jugadores.
 
 ## Publicar
 

@@ -34,6 +34,18 @@ export const GAMES = {
   turbo: { name: 'Turbo', label: 'Velocidad', minPlayers: 2, mode: 'step', rule: 'Alterna los botones izquierdo y derecho lo más rápido que puedas. Tocar dos veces el mismo lado no cuenta.' },
   sumo: { name: 'A empujones', label: 'Acción', minPlayers: 2, mode: 'live', duration: 45_000, rule: 'Mueve tu ficha con el joystick y saca a los demás de la pista. El botón da un empujón. Sacar a alguien suma y caerte resta.' },
   paint: { name: 'Pintarrajo', label: 'Acción', minPlayers: 2, mode: 'live', duration: 40_000, rule: 'Recorre la pista con el joystick para pintarla de tu color. Puedes pintar encima de los demás. El botón da un acelerón.' },
+  tag: { name: 'La mancha', label: 'Persecución', minPlayers: 3, mode: 'live', duration: 45_000, rule: 'Huye de quien tiene la mancha. Pásala tocando a otra persona cuando la recibas. Usa el acelerón para escapar o alcanzar.' },
+  hail: { name: 'Granizo', label: 'Esquiva', minPlayers: 2, mode: 'live', duration: 45_000, rule: 'Aléjate de las sombras antes de que caiga el granizo. Cada golpe te congela por un momento. Usa el acelerón para esquivar.' },
+  tiles: { name: 'Baldosas', label: 'Supervivencia', minPlayers: 2, mode: 'live', duration: 50_000, rule: 'Las baldosas se agrietan al pisarlas y se caen enseguida. Salta por encima de los huecos y aguanta hasta el final.' },
+  throne: { name: 'El trono', label: 'Territorio', minPlayers: 2, mode: 'live', duration: 48_000, rule: 'Suma tiempo cuando estés a solas dentro del círculo. Usa el empujón para ganar sitio. El círculo se mueve cada ocho segundos.' },
+  chairs: { name: 'Silla libre', label: 'Reflejos', minPlayers: 3, mode: 'live', duration: 60_000, rule: 'Muévete con la luz verde. Cuando se ponga roja, corre a un cojín libre. Quien se quede sin sitio sale.' },
+  basket: { name: 'Canasta', label: 'Recolección', minPlayers: 2, mode: 'live', duration: 45_000, rule: 'Mueve la canasta de lado a lado. Atrapa fruta, busca las doradas y esquiva las piedras. Usa el acelerón para llegar a tiempo.' },
+  trail: { name: 'Estela', label: 'Supervivencia', minPlayers: 2, mode: 'live', duration: 55_000, rule: 'Avanzas sin parar. Gira para evitar las paredes y las estelas, incluida la tuya. Usa el salto para cruzar un rastro.' },
+  fishing: { name: 'Anzuelo', label: 'Precisión', minPlayers: 2, mode: 'live', duration: 45_000, rule: 'Lleva el bote sobre la sombra de un pez y lanza el anzuelo. Si el pez sigue debajo, lo capturas. Los grandes valen más.' },
+  goal: { name: 'Portería propia', label: 'Deporte', minPlayers: 2, mode: 'live', duration: 50_000, rule: 'Defiende tu arco y patea la pelota hacia los demás. Sumas por el último toque antes de un gol y pierdes un punto si entra en tu portería.' },
+  dodge: { name: 'Quemados', label: 'Puntería', minPlayers: 2, mode: 'live', duration: 45_000, rule: 'Recoge una pelota, apunta con el joystick y lánzala. Sumas por acertar y pierdes puntos si te queman.' },
+  higher: { name: '¿Más o menos?', label: 'Cultura', minPlayers: 2, mode: 'step', rule: 'Compara los dos datos que muestra la tele. Adivina si el segundo número es mayor o menor. Acertar los seis da un bono.' },
+  estimate: { name: 'Al tanteo', label: 'Estimación', minPlayers: 2, mode: 'step', rule: 'Escribe tu estimación en el teléfono. Cuanto más te acerques a la respuesta, más puntos sumas.' },
 } as const satisfies Record<string, GameInfo>
 
 export type Game = keyof typeof GAMES
@@ -53,7 +65,7 @@ export const HATS = ['Sin gorro', 'Fiesta', 'Copa', 'Corona', 'Lana', 'Bruja', '
 export const EXTRAS = ['Nada', 'Lentes', 'Lentes oscuros', 'Bigote', 'Corbatín', 'Bufanda', 'Monóculo', 'Antifaz'] as const
 export type Look = { hat: number; extra: number }
 
-export type Phase = 'lobby' | 'intro' | 'draw' | 'clues' | 'trap' | 'vote' | 'show' | 'play' | 'reveal' | 'live' | 'result' | 'finished'
+export type Phase = 'lobby' | 'intro' | 'draw' | 'clues' | 'trap' | 'vote' | 'show' | 'play' | 'reveal' | 'live' | 'result' | 'whoVote' | 'whoReveal' | 'finished'
 export type Role = 'host' | 'player'
 export type Point = [number, number]
 export type Stroke = { color: number; points: Point[] }
@@ -73,6 +85,16 @@ export type StepData =
   | { kind: 'echo'; length: number; sequence?: number[]; results?: Record<string, number | null> }
   | { kind: 'order'; prompt: string; items: string[]; solution?: number[]; values?: string[]; results?: Record<string, number | null> }
   | { kind: 'turbo'; counts: Record<string, number> }
+  | { kind: 'higher'; metric: string; first: string; second: string; firstValue: number; secondValue?: number; correct?: 0 | 1; picks?: Record<string, number | null> }
+  | { kind: 'estimate'; question: string; answer?: number; guesses?: Record<string, number | null> }
+
+export type WhoView = {
+  question: { es: string; en: string }
+  candidates: string[]
+  answered: number
+  ownVote?: string
+  tally?: Record<string, number>
+}
 
 export type RoundView = {
   id: string
@@ -96,6 +118,7 @@ export type RoundView = {
   answered?: number
   expected?: number
   stepPoints?: Record<string, number>
+  who?: WhoView
   result?: { points: Record<string, number>; votes?: Record<string, number>; spyId?: string; words?: string[]; trapStats?: Record<string, { hits: number; misses: number }> }
 }
 
@@ -127,6 +150,7 @@ export type Action =
   | { type: 'launch' | 'skip' | 'next'; roundId: string }
   | { type: 'draw'; roundId: string; strokes: Stroke[] }
   | { type: 'vote'; roundId: string; playerId: string }
+  | { type: 'whoVote'; roundId: string; playerId: string }
   | { type: 'tap'; roundId: string; cueId: number }
   | { type: 'answer'; roundId: string; step: number; value: unknown }
   | { type: 'liveResult'; roundId: string; points: Record<string, number> }

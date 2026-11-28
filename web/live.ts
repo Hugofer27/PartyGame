@@ -3,6 +3,9 @@ import { GHOST_ASPECT, GHOST_BODY_SPAN, ghostImage, type Mood } from './ghost.ts
 import { sfx } from './sound.ts'
 import { t as gameText } from './i18n.ts'
 import { PLAYER_INK, avatar, escape } from './ui.ts'
+import type { PartyBody, PartyGame } from './live-party-core.ts'
+import { partyGamesA } from './live-party-a.ts'
+import { partyGamesB } from './live-party-b.ts'
 
 /**
  * Juegos en vivo: cada teléfono manda su joystick, el servidor lo reenvía a la tele y la tele
@@ -41,6 +44,8 @@ type Sim = {
   simTime: number; drawnAt: number; legendAt: number
   canvas?: HTMLCanvasElement; legend?: HTMLElement | null
   effects: Effect[]; event?: { fallen: string; pusher?: string }
+  party?: { game: PartyGame; bodies: PartyBody[]; botButtonAt: number[] }
+  finalPoints?: Record<string, number>
   report: (points: Record<string, number>) => boolean
 }
 
@@ -52,6 +57,7 @@ const STEP_MS = 1000 / 60
 /** Tope de pasos por llamada para no congelar la tele al volver de segundo plano. */
 const MAX_STEPS = 600
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
+const partyGames = { ...partyGamesA, ...partyGamesB }
 
 export function onInput(message: { id: string; x: number; y: number; b: number }) {
   inputs.set(message.id, { x: message.x / 100, y: message.y / 100, b: message.b, at: Date.now() })
@@ -73,6 +79,22 @@ export function mountHost(canvas: HTMLCanvasElement, state: Snapshot, clockOffse
       roundId: round.id, game: round.game, start: round.startedAt! - clockOffset, serverStart: round.startedAt!, duration: liveDuration(round.game),
       bodies: spawn(round.game, state.players), grid: new Int8Array(PAINT.cols * PAINT.rows).fill(-1),
       ended: false, reported: false, lastReport: 0, cue: Infinity, simTime: 0, drawnAt: 0, legendAt: 0, effects: [], report,
+    }
+    const factory = partyGames[round.game]
+    if (factory) {
+      const bodies = sim.bodies.map((body): PartyBody => ({
+        id: body.id, index: body.index, color: PLAYER_INK[body.color], x: body.x, y: body.y,
+        vx: 0, vy: 0, r: body.r, active: true, moveX: 0, moveY: 0, button: false,
+        cooldownUntil: 0, statusUntil: 0, jumpUntil: 0,
+      }))
+      let seed = parseInt(round.id.slice(0, 8), 16) || 1
+      const random = () => {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+        return seed / 4294967296
+      }
+      const game = factory({ width: W, height: H, duration: sim.duration, bodies, random })
+      for (const { index, x, y, r } of bodies) Object.assign(sim.bodies[index], { x, y, r })
+      sim.party = { game, bodies, botButtonAt: bodies.map(() => 0) }
     }
   }
   sim.canvas = canvas
@@ -122,19 +144,23 @@ function advance(world: Sim, now: number) {
   const end = LIVE_COUNTDOWN_MS + world.duration
   const target = Math.min((world.pausedAt ?? now) - world.start, end)
   let steps = 0
-  while (world.simTime + STEP_MS <= target && steps < MAX_STEPS) {
+  while (!world.ended && world.simTime + STEP_MS <= target && steps < MAX_STEPS) {
     world.simTime += STEP_MS
     if (world.simTime >= LIVE_COUNTDOWN_MS) update(world, STEP_MS / 1000, world.simTime)
     steps++
+    if (world.party?.game.finished?.()) world.ended = true
   }
   if (steps === MAX_STEPS) world.simTime = Math.max(world.simTime, target)
   cueSounds(world)
-  if (world.pausedAt === undefined && now - world.start >= end) {
-    if (!world.ended) sfx('whistle')
+  if (world.pausedAt === undefined && (world.ended || now - world.start >= end)) {
+    if (!world.finalPoints) {
+      world.finalPoints = points(world)
+      sfx('whistle')
+    }
     world.ended = true
     if (!world.reported || now - world.lastReport > 1500) {
       world.lastReport = now
-      world.reported = world.report(points(world)) || world.reported
+      world.reported = world.report(world.finalPoints) || world.reported
     }
   }
 }
@@ -206,6 +232,10 @@ function botDrive(world: Sim, body: Body, t: number) {
 }
 
 function update(world: Sim, dt: number, t: number) {
+  if (world.party) {
+    updateParty(world, world.party, dt, t - LIVE_COUNTDOWN_MS)
+    return
+  }
   for (const body of world.bodies) {
     if (body.outAt !== undefined) {
       if (t - body.outAt >= SUMO.respawn) respawn(world, body, t)
@@ -260,6 +290,48 @@ function update(world: Sim, dt: number, t: number) {
       if (body.y > H - body.r) { body.y = H - body.r; body.vy = -Math.abs(body.vy) * 0.6 }
       paintUnder(world, body, t)
     }
+  }
+}
+
+function updateParty(world: Sim, party: NonNullable<Sim['party']>, dt: number, time: number) {
+  const now = Date.now()
+  for (const body of party.bodies) {
+    const player = world.bodies[body.index]
+    if (player.bot) {
+      const input = party.game.bot?.(body, time)
+      const tuning = BOT_DRIVE[player.bot]
+      body.moveX = (input?.x ?? 0) * tuning.speed
+      body.moveY = (input?.y ?? 0) * tuning.speed
+      body.button = Boolean(input?.button && time >= party.botButtonAt[body.index] && time >= body.cooldownUntil)
+      if (body.button) party.botButtonAt[body.index] = time + tuning.dash / 3
+    } else {
+      const input = inputs.get(body.id)
+      const fresh = input && now - input.at < STALE_MS
+      body.moveX = fresh ? input.x : 0
+      body.moveY = fresh ? input.y : 0
+      body.button = Boolean(fresh && input.b !== player.lastB)
+      if (input) player.lastB = input.b
+    }
+    const magnitude = Math.hypot(body.moveX, body.moveY)
+    if (magnitude > 1) {
+      body.moveX /= magnitude
+      body.moveY /= magnitude
+    }
+  }
+  const before = party.bodies.map(({ active, cooldownUntil }) => ({ active, cooldownUntil }))
+  party.game.update(dt, time)
+  for (const body of party.bodies) {
+    const player = world.bodies[body.index]
+    const previous = before[body.index]
+    if (previous.active && !body.active) {
+      player.outAt = time + LIVE_COUNTDOWN_MS
+      sfx('fall')
+    }
+    if (body.button && body.cooldownUntil > previous.cooldownUntil) sfx('dash')
+    if (body.statusUntil > time) player.ghostUntil = body.statusUntil + LIVE_COUNTDOWN_MS
+    else player.ghostUntil = undefined
+    if (Math.abs(body.vx) > 40) player.facing = Math.sign(body.vx)
+    Object.assign(player, { x: body.x, y: body.y, r: body.r, vx: body.vx, vy: body.vy })
   }
 }
 
@@ -339,6 +411,7 @@ function paintUnder(world: Sim, body: Body, t: number) {
 const cells = (world: Sim, body: Body) => world.grid.reduce((sum, owner) => sum + (owner === body.index ? 1 : 0), 0)
 
 function points(world: Sim): Record<string, number> {
+  if (world.party) return world.party.game.points(Math.max(0, world.simTime - LIVE_COUNTDOWN_MS))
   if (world.game === 'sumo') {
     // Sacar vale el doble que caerse. Puntos relativos al mejor balance, con +1 para no dejar en 0 al segundo de dos.
     const nets = world.bodies.map((body) => 2 * body.kos - body.falls)
@@ -355,10 +428,12 @@ function legend(world: Sim) {
   if (!world.legend) return
   const total = world.grid.length
   const rows = world.bodies.map((body) => {
-    const stat = world.game === 'sumo'
+    const stat = world.party
+      ? world.party.game.stat(world.party.bodies[body.index], Math.max(0, world.simTime - LIVE_COUNTDOWN_MS))
+      : world.game === 'sumo'
       ? `${body.kos} ${body.kos === 1 ? gameText('sacada', 'knockout') : gameText('sacadas', 'knockouts')} · ${body.falls} ${body.falls === 1 ? gameText('caída', 'fall') : gameText('caídas', 'falls')}`
       : `${Math.round(100 * cells(world, body) / total)} %`
-    return `<li>${avatar(body)}<span class="player-name">${escape(body.name)}</span><small>${stat}</small></li>`
+    return `<li>${avatar(body)}<span class="player-name">${escape(body.name)}</span><small>${escape(stat)}</small></li>`
   }).join('')
   if (world.legend.innerHTML !== rows) world.legend.innerHTML = rows
   const event = document.getElementById('live-event')
@@ -415,7 +490,12 @@ function draw(world: Sim, t: number) {
   const context = world.canvas!.getContext('2d')
   if (!context) return
   context.clearRect(0, 0, W, H)
-  if (world.game === 'sumo') {
+  const partyTime = Math.max(0, t - LIVE_COUNTDOWN_MS)
+  if (world.party) {
+    context.save()
+    world.party.game.draw(context, partyTime)
+    context.restore()
+  } else if (world.game === 'sumo') {
     context.fillStyle = '#a588d5'
     context.fillRect(0, 0, W, H)
     context.fillStyle = '#61449a'
@@ -458,7 +538,7 @@ function draw(world: Sim, t: number) {
 
   world.effects = world.effects.filter(({ at }) => t - at < 420)
   drawEffects(context, world, t, true)
-  const final = world.ended ? points(world) : undefined
+  const final = world.finalPoints
   const best = final ? Math.max(...Object.values(final)) : 0
   const winners = final ? new Set(Object.keys(final).filter((id) => final[id] === best)) : undefined
   for (const body of world.bodies) {
@@ -488,7 +568,8 @@ function draw(world: Sim, t: number) {
       }
       context.stroke()
     }
-    drawGhost(context, body, scale, mood, t, dash)
+    const jumping = (world.party?.bodies[body.index].jumpUntil ?? 0) > partyTime
+    drawGhost(context, body, jumping && !reducedMotion.matches ? scale * 1.23 : scale, mood, t, dash)
     if (body.outAt === undefined) nameTag(context, body)
     context.globalAlpha = 1
   }
@@ -498,8 +579,14 @@ function draw(world: Sim, t: number) {
   context.textBaseline = 'middle'
   const remaining = Math.max(0, Math.ceil((LIVE_COUNTDOWN_MS + world.duration - t) / 1000))
   if (t >= LIVE_COUNTDOWN_MS) {
-    context.fillStyle = '#271947'
     context.font = '800 54px "Bricolage Grotesque Variable", sans-serif'
+    if (world.party && !world.ended) {
+      context.fillStyle = '#271947e8'
+      context.beginPath()
+      context.roundRect(W - 135, 22, 110, 77, 24)
+      context.fill()
+    }
+    context.fillStyle = world.party ? '#ffffff' : '#271947'
     context.fillText(world.ended ? '' : `${remaining}`, W - 80, 62)
   }
   const overlay = t < LIVE_COUNTDOWN_MS ? String(Math.ceil((LIVE_COUNTDOWN_MS - t) / 1000)) : t < LIVE_COUNTDOWN_MS + 700 ? gameText('¡Ya!', 'Go!') : world.ended ? gameText('¡Tiempo!', 'Time!') : ''
