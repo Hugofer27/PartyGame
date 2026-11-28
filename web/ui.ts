@@ -1,4 +1,5 @@
 import type { PlayerView } from '../shared/protocol.ts'
+import { PLAYER_INK, ghostSvg, type Mood } from './ghost.ts'
 
 const ICONS = {
   spark: '<path d="M12 2c1 5.4 4.6 9 10 10-5.4 1-9 4.6-10 10-1-5.4-4.6-9-10-10 5.4-1 9-4.6 10-10Z" fill="currentColor" stroke="none"/>',
@@ -26,6 +27,9 @@ const ICONS = {
   trophy: '<path d="M7 4h10v6a5 5 0 0 1-10 0V4Zm0 2H3v2a4 4 0 0 0 4 4m10-6h4v2a4 4 0 0 1-4 4m-5 3v5m-4 0h8"/>',
   close: '<path d="m6 6 12 12M6 18 18 6"/>',
   undo: '<path d="m9 5-5 5 5 5m-5-5h11a4 4 0 0 1 0 8h-3"/>',
+  sound: '<path d="M4 9h4l5-4v14l-5-4H4V9Z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>',
+  mute: '<path d="M4 9h4l5-4v14l-5-4H4V9Z"/><path d="m17 9.5 5 5m0-5-5 5"/>',
+  dice: '<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="9" cy="9" r="1.2" fill="currentColor"/><circle cx="15" cy="15" r="1.2" fill="currentColor"/><circle cx="15" cy="9" r="1.2" fill="currentColor"/><circle cx="9" cy="15" r="1.2" fill="currentColor"/>',
 }
 
 export type IconName = keyof typeof ICONS
@@ -39,10 +43,11 @@ export function escape(value: string) {
 }
 
 export const PALETTE = ['lilac', 'lime', 'pink', 'blue', 'peach', 'aqua', 'mauve', 'gold']
-/** Colores intensos por jugador para la pista de los juegos en vivo, en el mismo orden que PALETTE. */
-export const PLAYER_INK = ['#7552f0', '#7fa80f', '#e6457a', '#2f6ee8', '#ec7a3c', '#14a487', '#b24bc9', '#d29a07']
-const initial = (name: string) => escape(Array.from(name)[0]?.toUpperCase() ?? '?')
-export const avatar = (player: PlayerView) => `<span class="avatar ${PALETTE[player.color]}" aria-hidden="true">${initial(player.name)}</span>`
+/** Colores intensos por jugador, en el mismo orden que PALETTE. */
+export { PLAYER_INK }
+/** El fantasma del jugador. `mood` cambia la cara: contento al ganar, mareado al caer. */
+export const avatar = (player: Pick<PlayerView, 'color' | 'hat' | 'extra'>, mood: Mood = 'idle') =>
+  `<span class="avatar ${PALETTE[player.color]}" aria-hidden="true">${ghostSvg(player, mood)}</span>`
 
 /** Figuras de Vistazo y Eco: círculo, triángulo, cuadrado y estrella. */
 const SHAPE_PATHS = [

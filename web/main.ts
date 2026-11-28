@@ -3,12 +3,13 @@ import '@fontsource-variable/dm-sans'
 import './styles.css'
 import './games.css'
 import QRCode from 'qrcode'
-import { ROOM_CODE, type Action, type Playlist, type Role, type Session, type Snapshot } from '../shared/protocol.ts'
+import { EXTRAS, HATS, ROOM_CODE, gameMode, type Action, type Phase, type Playlist, type Role, type Session, type Snapshot } from '../shared/protocol.ts'
 import { connect, enterRoom } from './connection.ts'
 import { bindPad, paint, type Draft } from './drawing.ts'
 import { handlePress, handleUi, patchHost, playerFrame, tick } from './games.ts'
 import { mountHost, mountPad, onInput, stopLive, unmountPad } from './live.ts'
-import { home, joinForm, roomView, topbar, waiting } from './view.ts'
+import { music, onSoundChange, setSound, sfx, soundState, unlock, type Effect, type Track } from './sound.ts'
+import { home, icon, joinForm, roomView, topbar, waiting } from './view.ts'
 
 declare const __JUEGOPARTY_LAN_HOST__: string
 
@@ -27,6 +28,8 @@ let pendingButton: HTMLButtonElement | undefined
 let draft: Draft | undefined
 let pad: ReturnType<typeof bindPad> | undefined
 let draftKey = ''
+let lastTick = ''
+let soundWasLocked = false
 
 function go(path: string) {
   window.location.hash = path
@@ -71,6 +74,7 @@ function navigate() {
   const path = location.hash.slice(1) || 'inicio'
   if (path === currentRoute) return
   currentRoute = path
+  music(null)
   live?.close()
   live = undefined
   state = null
@@ -118,6 +122,7 @@ function navigate() {
         return
       }
       clockOffset = message.serverTime - Date.now()
+      if (message.you.role === 'host') soundCues(state, message)
       state = message
       if (draftKey && (message.phase !== 'draw' || message.you.submitted || `${message.code}:${message.round?.id}:${message.you.id}` !== draftKey)) {
         write(`dibujo:${draftKey}`)
@@ -161,6 +166,7 @@ function renderRoom(snapshot: Snapshot) {
   if (root.dataset.session !== currentRoute) {
     header.innerHTML = topbar(snapshot, false)
     root.dataset.session = currentRoute
+    paintSoundButton()
   }
   root.dataset.phase = snapshot.phase
   const invite = snapshot.you.role === 'host' && snapshot.phase === 'lobby' ? inviteUrl(snapshot.code) : null
@@ -229,6 +235,69 @@ function updateClock() {
   const text = `${seconds} s`
   if (clock.textContent !== text) clock.textContent = text
   clock.classList.toggle('urgent', seconds <= 5 && ['draw', 'clues', 'vote', 'play'].includes(state!.phase))
+  const tick = `${state!.round!.id}:${state!.phase}:${state!.round!.step ?? ''}:${seconds}`
+  if (state!.you.role === 'host' && seconds > 0 && seconds <= 3 && tick !== lastTick && ['intro', 'draw', 'clues', 'vote', 'play'].includes(state!.phase)) {
+    lastTick = tick
+    sfx('tick')
+  }
+}
+
+// ——— Sonido de la tele ———
+
+function trackFor(snapshot: Snapshot): Track {
+  switch (snapshot.phase) {
+    case 'lobby': return 'lobby'
+    case 'finished': return 'finale'
+    case 'result': return 'results'
+    case 'live': return 'action'
+    case 'intro': return gameMode(snapshot.round!.game) === 'live' ? 'action' : 'think'
+    default: return 'think'
+  }
+}
+
+const PHASE_CUES: Partial<Record<Phase, Effect>> = { intro: 'reveal', show: 'reveal', reveal: 'reveal', play: 'go', draw: 'go', clues: 'go', trap: 'go', vote: 'go', result: 'tally', finished: 'fanfare' }
+const progress = (snapshot: Snapshot) => (snapshot.round?.answered ?? 0) + (snapshot.round?.voteCount ?? 0) + (snapshot.round?.drawingCount ?? 0)
+
+/** Elige la música y los efectos comparando el estado anterior de la sala con el nuevo. */
+function soundCues(previous: Snapshot | null, next: Snapshot) {
+  music(trackFor(next))
+  if (!previous || previous.code !== next.code) return
+  if (previous.phase !== next.phase || previous.round?.id !== next.round?.id || previous.round?.step !== next.round?.step) {
+    const cue = PHASE_CUES[next.phase]
+    if (cue) sfx(cue)
+    return
+  }
+  if (next.phase === 'lobby') {
+    const readyCount = (snapshot: Snapshot) => snapshot.players.filter(({ ready }) => ready).length
+    const restyled = next.players.some((player) => {
+      const before = previous.players.find(({ id }) => id === player.id)
+      return before && (before.hat !== player.hat || before.extra !== player.extra)
+    })
+    if (next.players.length > previous.players.length) sfx('boo')
+    else if (readyCount(next) > readyCount(previous)) sfx('ready')
+    else if (restyled) sfx('pop')
+    return
+  }
+  if (progress(next) > progress(previous) || (next.phase === 'trap' && next.round?.cue?.id !== previous.round?.cue?.id)) sfx('pop')
+}
+
+function paintSoundButton() {
+  const button = header.querySelector<HTMLButtonElement>('[data-ui="sound"]')
+  if (!button) return
+  const status = soundState()
+  const label = status === 'off' ? 'Sin sonido' : status === 'locked' ? 'Activar sonido' : 'Sonido'
+  button.setAttribute('aria-pressed', String(status === 'on'))
+  button.setAttribute('aria-label', status === 'on' ? 'Sonido activado. Tocar para silenciar.' : label)
+  button.innerHTML = `${icon(status === 'off' ? 'mute' : 'sound')} <span>${label}</span>`
+}
+onSoundChange(paintSoundButton)
+
+/** El audio solo arranca tras un gesto: la tele lo habilita con su primer toque o tecla. */
+for (const type of ['pointerdown', 'keydown'] as const) {
+  document.addEventListener(type, () => {
+    soundWasLocked = soundState() === 'locked'
+    if (document.body.dataset.view === 'tele' || document.body.dataset.view === 'inicio') unlock()
+  }, { capture: true })
 }
 
 async function openRoom(button: HTMLButtonElement, code?: string, name?: string) {
@@ -259,6 +328,18 @@ function sendAction(button: HTMLButtonElement) {
     case 'playlist': action = { type, playlist: playerId as Playlist }; break
     case 'ready': action = { type, ready: !state.players.find(({ id }) => id === state!.you.id)?.ready }; break
     case 'remove': action = { type, playerId }; break
+    case 'look': {
+      const me = state.players.find(({ id }) => id === state!.you.id)
+      if (!me) return
+      const [slot, raw] = playerId.split(':')
+      const value = Number(raw)
+      const look = playerId === 'random'
+        ? { hat: 1 + Math.floor(Math.random() * (HATS.length - 1)), extra: Math.floor(Math.random() * EXTRAS.length) }
+        : { hat: slot === 'hat' ? value : me.hat, extra: slot === 'extra' ? value : me.extra }
+      if (look.hat === me.hat && look.extra === me.extra) return
+      action = { type, ...look }
+      break
+    }
     case 'launch': case 'skip': case 'next': action = { type, roundId }; break
     case 'vote': action = { type, roundId, playerId }; break
     case 'tap': action = { type, roundId, cueId: state.round!.cue!.id }; break
@@ -346,6 +427,12 @@ document.addEventListener('click', (event) => {
     case 'create': void openRoom(target as HTMLButtonElement); break
     case 'help': document.getElementById('como')?.focus(); break
     case 'copy': if (state) void copyInvite(state.code); break
+    case 'sound':
+      if (soundWasLocked) unlock()
+      else setSound(soundState() === 'off')
+      soundWasLocked = false
+      paintSoundButton()
+      break
     case 'fullscreen': {
       const task = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.()
       if (task) task.catch(() => showNotice('Puedes usar el modo de pantalla completa de tu navegador.'))

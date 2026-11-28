@@ -1,5 +1,5 @@
 import {
-  GAMES, GAME_KEYS, INK, LIVE_COUNTDOWN_MS, LIVE_GRACE_MS, MAX_PLAYERS, PARTY_ROUNDS, POINT_LIMIT, STROKE_LIMIT, gameMode, liveDuration, minimumPlayers,
+  EXTRAS, GAMES, GAME_KEYS, HATS, INK, LIVE_COUNTDOWN_MS, LIVE_GRACE_MS, MAX_PLAYERS, PARTY_ROUNDS, POINT_LIMIT, STROKE_LIMIT, gameMode, liveDuration, minimumPlayers,
   type Game, type Phase, type Playlist, type Role, type RoundView, type Snapshot, type Stroke,
 } from '../shared/protocol.ts'
 import { shuffle } from './content.ts'
@@ -25,7 +25,8 @@ const RESULT_MS = 10_000
 const ROUND_POINTS = 100
 export const IDLE_MS = 6 * 60 * 60 * 1000
 
-type Player = { id: string; name: string; color: number; score: number; token: string; ready?: boolean }
+/** `hat` y `extra` son opcionales para leer salas guardadas antes del ropero. */
+type Player = { id: string; name: string; color: number; score: number; token: string; ready?: boolean; hat?: number; extra?: number }
 export type Member = { role: Role; id?: string }
 type Round = {
   id: string
@@ -65,7 +66,8 @@ export function joinRoom(room: Room, name: string): Player | string {
   if (room.players.length >= MAX_PLAYERS) return 'Esta sala ya tiene ocho jugadores.'
   if (room.players.some((player) => player.name.toLocaleLowerCase('es') === name.toLocaleLowerCase('es'))) return 'Ese apodo ya está en la sala. Prueba otro.'
   const color = Array.from({ length: MAX_PLAYERS }, (_, index) => index).find((index) => room.players.every((player) => player.color !== index))!
-  const player = { id: crypto.randomUUID(), token: crypto.randomUUID(), name, color, score: 0 }
+  // Cada fantasma llega con un gorro distinto según su color; luego puede cambiarlo.
+  const player = { id: crypto.randomUUID(), token: crypto.randomUUID(), name, color, score: 0, hat: 1 + (color % (HATS.length - 1)), extra: 0 }
   room.players.push(player)
   return player
 }
@@ -303,6 +305,16 @@ export function act(room: Room, member: Member, input: Record<string, unknown>, 
     const player = room.players.find((entry) => entry.id === id)
     if (player) { player.ready = input.ready; return }
   }
+  if (type === 'look' && id && (room.phase === 'lobby' || room.phase === 'finished')) {
+    const player = room.players.find((entry) => entry.id === id)
+    const { hat, extra } = input
+    const valid = (value: unknown, length: number): value is number => Number.isInteger(value) && (value as number) >= 0 && (value as number) < length
+    if (!player || !valid(hat, HATS.length) || !valid(extra, EXTRAS.length)) return 'Ese accesorio no existe.'
+    if (player.hat === hat && player.extra === extra) return ''
+    player.hat = hat
+    player.extra = extra
+    return
+  }
   if (type === 'liveResult') {
     if (member.role !== 'host' || room.phase !== 'live' || !round || roundId !== round.id) return ''
     const points = validLivePoints(room, input.points)
@@ -385,7 +397,7 @@ export function snapshot(room: Room, member: Member, online: Set<string>, now: n
   const state: Snapshot = {
     type: 'state', serverTime: now, code: room.code, phase, playlist: room.playlist ?? 'party', captainId, round: null,
     you: { role, id, canLead: role === 'host' || Boolean(id && id === captainId) },
-    players: room.players.map((player) => ({ id: player.id, name: player.name, color: player.color, score: player.score, online: online.has(player.id), ready: Boolean(player.ready) })),
+    players: room.players.map((player) => ({ id: player.id, name: player.name, color: player.color, score: player.score, online: online.has(player.id), ready: Boolean(player.ready), hat: player.hat ?? 0, extra: player.extra ?? 0 })),
   }
   if (!round) return state
 

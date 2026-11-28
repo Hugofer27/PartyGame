@@ -44,12 +44,17 @@ export const liveDuration = (game: Game) => (GAMES[game] as GameInfo).duration ?
 
 export const minimumPlayers = (playlist: Playlist) => playlist === 'party' ? MIN_PLAYERS : GAMES[playlist].minPlayers
 
+/** Ropero del fantasma: el índice 0 de cada lista es "sin nada". */
+export const HATS = ['Sin gorro', 'Fiesta', 'Copa', 'Corona', 'Lana', 'Bruja', 'Gorra', 'Moño', 'Flor', 'Vikingo', 'Chef', 'Hélice', 'Aureola'] as const
+export const EXTRAS = ['Nada', 'Lentes', 'Lentes oscuros', 'Bigote', 'Corbatín', 'Bufanda', 'Monóculo', 'Antifaz'] as const
+export type Look = { hat: number; extra: number }
+
 export type Phase = 'lobby' | 'intro' | 'draw' | 'clues' | 'trap' | 'vote' | 'show' | 'play' | 'reveal' | 'live' | 'result' | 'finished'
 export type Role = 'host' | 'player'
 export type Point = [number, number]
 export type Stroke = { color: number; points: Point[] }
 export type Drawing = { playerId: string; strokes: Stroke[] }
-export type PlayerView = { id: string; name: string; color: number; score: number; online: boolean; ready: boolean }
+export type PlayerView = { id: string; name: string; color: number; score: number; online: boolean; ready: boolean } & Look
 export type Session = { code: string; token: string; role: Role }
 
 /** Figura de Vistazo: posición 0–1000, figura y color. */
@@ -105,6 +110,7 @@ export type LiveInput = { type: 'input'; x: number; y: number; b: number }
 export type Action =
   | { type: 'start' | 'again' | 'lobby' }
   | { type: 'ready'; ready: boolean }
+  | ({ type: 'look' } & Look)
   | { type: 'playlist'; playlist: Playlist }
   | { type: 'remove'; playerId: string }
   | { type: 'launch' | 'skip' | 'next'; roundId: string }

@@ -14,7 +14,7 @@ npm run dev
 1. Para probar con varias pestañas de una compu, abre `http://localhost:5173` y crea una sala.
 2. Para usar teléfonos, conecta todos los dispositivos a la misma red Wi‑Fi. Desde `localhost` el QR usa la IP de la compu en esa red. Si el sistema pregunta, permite que Node.js acepte conexiones en la red privada.
 3. Escanea el QR o abre la dirección de la web y usa el código que muestra la tele. Usa un apodo diferente en cada pestaña. Cada persona puede marcar que está lista.
-4. La primera persona conectada puede elegir el juego y arrancar desde su teléfono. Estas opciones también están en la tele. Recargar una pestaña conserva su sesión y el progreso de la sala.
+4. En el lobby, cada persona viste a su fantasma con un gorro y un accesorio. La primera persona conectada puede elegir el juego y arrancar desde su teléfono. Estas opciones también están en la tele. Recargar una pestaña conserva su sesión y el progreso de la sala.
 
 `npm run dev` inicia Vite en el puerto `5173` y Wrangler en `8787`. Vite reenvía `/api` y WebSocket internamente. Si la compu tiene varias redes, abre la dirección **Network** correcta en la pantalla grande o define `JUEGOPARTY_LAN_HOST` con la IP deseada antes de arrancar Vite. La invitación publicada usa la dirección del sitio.
 
@@ -35,6 +35,8 @@ Hay 13 minijuegos. Cada ronda reparte hasta 100 puntos por persona. Las reglas c
 - **Turbo**. Alterna izquierda y derecha lo más rápido que puedas.
 - **A empujones**. Usa el teléfono como joystick y saca a los demás de la pista.
 - **Pintarrajo**. Usa el teléfono como joystick y pinta la pista de tu color.
+
+La tele pone música y efectos de sonido. Se activan con el primer toque en la tele y se silencian desde la barra superior.
 
 Elige un juego para una ronda o **Party rápido** para jugar cinco minijuegos distintos al azar con un marcador común. En A empujones y Pintarrajo la tele simula la acción y cada teléfono manda su joystick. En una compu, las flechas o WASD mueven la ficha y la barra espaciadora usa el botón. En Turbo, las flechas izquierda y derecha también cuentan. Las instrucciones y los resultados tienen su propia cuenta regresiva. Desde el marcador final, el anfitrión puede arrancar la revancha de inmediato o volver a la sala para elegir otro juego. Los dos caminos conservan el código y a los jugadores.
 

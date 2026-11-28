@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { act, advanceTime, authenticate, createRoom, joinRoom, partyOrder, restoreRoundTimer, snapshot, type Room } from '../server/game.ts'
-import { GAMES, GAME_KEYS, PARTY_ROUNDS, type Game, type StepData } from '../shared/protocol.ts'
+import { EXTRAS, GAMES, GAME_KEYS, HATS, PARTY_ROUNDS, type Game, type StepData } from '../shared/protocol.ts'
 
 const HOST = { role: 'host' } as const
 const START = 1_000
@@ -126,6 +126,23 @@ test('the first connected player leads while participants update their own readi
   assert.equal(snapshot(room, players[1].identity, online, START).you.canLead, true)
   assert.match(playerActs(1, { type: 'remove', playerId: players[2].id })!, /pantalla grande/)
   assert.equal(playerActs(1, { type: 'remove', playerId: players[0].id }), undefined)
+})
+
+test('each ghost starts with its own hat and only its owner can dress it outside a round', () => {
+  const { room, players, online, playerActs } = lobby()
+  const looks = snapshot(room, HOST, online, START).players.map(({ hat, extra }) => [hat, extra])
+  assert.equal(new Set(looks.map(([hat]) => hat)).size, players.length)
+  assert(looks.every(([hat, extra]) => hat > 0 && extra === 0))
+  assert.equal(playerActs(1, { type: 'look', hat: 3, extra: 2 }), undefined)
+  assert.deepEqual(snapshot(room, HOST, online, START).players.map(({ hat, extra }) => [hat, extra])[1], [3, 2])
+  assert.equal(playerActs(1, { type: 'look', hat: 3, extra: 2 }), '')
+  assert.match(playerActs(1, { type: 'look', hat: HATS.length, extra: 0 })!, /no existe/)
+  assert.match(playerActs(1, { type: 'look', hat: 1.5, extra: 0 })!, /no existe/)
+  assert.match(playerActs(1, { type: 'look', hat: 1, extra: EXTRAS.length })!, /no existe/)
+  assert.match(act(room, HOST, { type: 'look', hat: 1, extra: 1 }, START, online)!, /disponible/)
+  assert.equal(playerActs(0, { type: 'playlist', playlist: 'draw' }), undefined)
+  assert.equal(act(room, HOST, { type: 'start' }, START, online), undefined)
+  assert.match(playerActs(1, { type: 'look', hat: 4, extra: 0 })!, /disponible/)
 })
 
 test('party picks five different games that fit the group size', () => {

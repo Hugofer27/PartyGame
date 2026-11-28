@@ -1,7 +1,12 @@
-import { GAMES, GAME_KEYS, INK, MAX_PLAYERS, PARTY_ROUNDS, minimumPlayers, type Playlist, type Snapshot } from '../shared/protocol.ts'
+import { EXTRAS, GAMES, GAME_KEYS, HATS, INK, MAX_PLAYERS, PARTY_ROUNDS, minimumPlayers, type PlayerView, type Playlist, type Snapshot } from '../shared/protocol.ts'
 import control from './assets/control.webp'
 import { hideTimer, hostStep, playerStep } from './games.ts'
+import { ghostSvg } from './ghost.ts'
 import { avatar, escape, icon } from './ui.ts'
+
+const COLOR_NAMES = ['lila', 'lima', 'rosa', 'azul', 'durazno', 'turquesa', 'malva', 'dorado']
+/** Cómo reconocer tu fantasma en la tele. */
+export const ghostName = (player: PlayerView) => player.hat ? `el fantasma ${COLOR_NAMES[player.color]} con ${HATS[player.hat].toLowerCase()}` : `el fantasma ${COLOR_NAMES[player.color]}`
 
 export { escape, icon }
 
@@ -20,7 +25,7 @@ function roundRule(state: Snapshot) {
 export function topbar(state: Snapshot | null, home: boolean) {
   return `<a class="brand" href="#inicio" aria-label="JuegoParty, inicio"><span class="brand-mark">${icon('spark')}</span>Juego<span>Party</span></a>
     ${home ? '<button class="text-button help-link" data-ui="help">Ver minijuegos</button>' : ''}
-    ${state?.you.role === 'host' ? `<button class="text-button fullscreen" data-ui="fullscreen" aria-label="Alternar pantalla completa">${icon('full')} <span>Pantalla completa</span></button>` : ''}
+    ${state?.you.role === 'host' ? `<span class="top-actions"><button class="text-button sound-toggle" data-ui="sound"></button><button class="text-button fullscreen" data-ui="fullscreen" aria-label="Alternar pantalla completa">${icon('full')} <span>Pantalla completa</span></button></span>` : ''}
     ${state?.you.role === 'player' ? `<span class="room-chip">Sala <strong>${state.code}</strong></span>` : ''}`
 }
 
@@ -107,7 +112,9 @@ function leaderName(state: Snapshot) {
 
 function scoreboard(state: Snapshot) {
   const ranked = [...state.players].sort((a, b) => b.score - a.score)
-  return `<ol class="scoreboard">${ranked.map((player) => `<li>${avatar(player)}<span class="player-name">${escape(player.name)}</span>${state.round?.result ? `<span class="score-delta">+${state.round.result.points[player.id] ?? 0}</span>` : ''}<strong>${player.score}<small> pts</small></strong></li>`).join('')}</ol>`
+  const best = ranked[0]?.score ?? 0
+  const mood = (player: PlayerView) => best > 0 && player.score === best ? 'happy' : 'idle'
+  return `<ol class="scoreboard">${ranked.map((player) => `<li>${avatar(player, mood(player))}<span class="player-name">${escape(player.name)}</span>${state.round?.result ? `<span class="score-delta">+${state.round.result.points[player.id] ?? 0}</span>` : ''}<strong>${player.score}<small> pts</small></strong></li>`).join('')}</ol>`
 }
 
 function drawings(state: Snapshot, controls: boolean) {
@@ -188,7 +195,7 @@ function playerRound(state: Snapshot) {
     case 'show': case 'play': case 'reveal': body = playerStep(state); break
     case 'live': {
       const me = state.players.find(({ id }) => id === state.you.id)!
-      body = `<p class="live-hint">${avatar(me)} Mira la tele: tu ficha lleva tu inicial.</p>
+      body = `<p class="live-hint">${avatar(me)} <span>Mira la tele: eres ${escape(ghostName(me))}.</span></p>
         <div id="live-pad" class="live-pad"><div class="stick" aria-label="Joystick. También puedes usar las flechas."><div class="knob"></div></div>
         <button class="live-button" aria-label="${round.game === 'sumo' ? 'Empujón' : 'Acelerón'}. También con la barra espaciadora.">${icon(round.game === 'sumo' ? 'sumo' : 'turbo')}<span>${round.game === 'sumo' ? 'Empujón' : 'Acelerón'}</span></button></div>`
       break
@@ -198,13 +205,29 @@ function playerRound(state: Snapshot) {
   return `<section class="control-panel panel-${state.phase} game-${round.game}"><header class="stage-header"><span>${roundText(state)} <span aria-hidden="true">·</span> ${game.label}</span>${timer(state)}</header>${body}</section>`
 }
 
+/** Ropero del teléfono: cada botón muestra tu fantasma con esa prenda puesta. */
+function closet(player: PlayerView) {
+  const item = (slot: 'hat' | 'extra', index: number, name: string) => {
+    const look = { color: player.color, hat: slot === 'hat' ? index : player.hat, extra: slot === 'extra' ? index : player.extra }
+    return `<button class="closet-item" data-action="look" data-id="${slot}:${index}" aria-pressed="${player[slot] === index}" aria-label="${name}" title="${name}">${ghostSvg(look)}</button>`
+  }
+  return `<section class="closet" aria-labelledby="closet-heading">
+    <div class="closet-heading"><h2 id="closet-heading">Viste a tu fantasma</h2><button class="text-button" data-action="look" data-id="random">${icon('dice')} Al azar</button></div>
+    <p class="closet-label">Gorro <strong>${HATS[player.hat]}</strong></p>
+    <div class="closet-grid" role="group" aria-label="Gorro">${HATS.map((name, index) => item('hat', index, name)).join('')}</div>
+    <p class="closet-label">Accesorio <strong>${EXTRAS[player.extra]}</strong></p>
+    <div class="closet-grid" role="group" aria-label="Accesorio">${EXTRAS.map((name, index) => item('extra', index, name)).join('')}</div>
+  </section>`
+}
+
 export function roomView(state: Snapshot, invite: URL | null) {
   if (state.phase === 'finished') return finished(state)
   if (state.phase === 'lobby') {
     if (state.you.role === 'host') return lobbyHost(state, invite)
     const player = state.players.find(({ id }) => id === state.you.id)!
     const mode = state.you.canLead ? '<p>Puedes elegir y empezar la partida desde aquí.</p>' : `<p>Se va a jugar <strong>${playlistName(state.playlist)}</strong>.</p>`
-    return `<section class="control-panel waiting-player">${avatar(player)}<h1>¡Dentro, ${escape(player.name)}!</h1>${mode}
+    return `<section class="control-panel waiting-player"><div class="ghost-hero">${avatar(player, player.ready ? 'happy' : 'idle')}</div><h1>¡Dentro, ${escape(player.name)}!</h1>${mode}
+      ${closet(player)}
       <button class="btn ${player.ready ? 'btn-outline' : 'btn-primary'} ready-button" data-action="ready" aria-pressed="${player.ready}">${icon('check')} ${player.ready ? 'Listo · Cambiar estado' : 'Estoy listo'}</button>
       <ul class="mini-roster" aria-label="Jugadores en la sala">${state.players.map((entry) => `<li>${avatar(entry)}<span>${escape(entry.name)}</span><small class="${entry.online && entry.ready ? 'is-ready' : ''}">${entry.online ? (entry.ready ? 'Listo' : 'En línea') : 'Sin conexión'}</small>${state.you.canLead && !entry.online ? `<button class="icon-button" data-action="remove" data-id="${entry.id}" aria-label="Quitar a ${escape(entry.name)}">${icon('close')}</button>` : ''}</li>`).join('')}</ul>
       ${state.you.canLead ? matchSetup(state) : leaderName(state)}</section>`
