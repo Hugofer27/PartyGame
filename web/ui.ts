@@ -1,0 +1,57 @@
+import type { PlayerView } from '../shared/protocol.ts'
+
+const ICONS = {
+  spark: '<path d="M12 2c1 5.4 4.6 9 10 10-5.4 1-9 4.6-10 10-1-5.4-4.6-9-10-10 5.4-1 9-4.6 10-10Z" fill="currentColor" stroke="none"/>',
+  arrow: '<path d="M4 12h15m-6-6 6 6-6 6"/>',
+  back: '<path d="M20 12H5m6-6-6 6 6 6"/>',
+  phone: '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>',
+  tv: '<rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/>',
+  draw: '<path d="m4 16-.8 4.8L8 20 20 8a2.8 2.8 0 0 0-4-4L4 16Zm10-10 4 4"/>',
+  spy: '<path d="M2 12s3.8-6 10-6 10 6 10 6-3.8 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/>',
+  trap: '<path d="m13 2-8 12h6l-1 8 9-12h-6l1-8Z"/>',
+  clock: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9.5 2h5"/>',
+  count: '<circle cx="7" cy="7" r="3"/><path d="m17 4 3.5 6h-7L17 4Z"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="m17 14 1 2.2 2.4.3-1.8 1.6.5 2.4-2.1-1.2-2.1 1.2.5-2.4-1.8-1.6 2.4-.3L17 14Z"/>',
+  quiz: '<circle cx="12" cy="12" r="10"/><path d="M9.2 9a3 3 0 1 1 4.3 2.7c-.9.4-1.5 1.2-1.5 2.2v.6M12 18h.01"/>',
+  majority: '<path d="M4 20V11m5 9V4m5 16v-7m5 7v-4"/>',
+  bluff: '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2V5Z"/><path d="M4 19a2 2 0 0 1 2-2h13M9 7h6"/>',
+  echo: '<path d="M2 12h2m4-5v10m4-13v16m4-11v6m4-3h2"/>',
+  order: '<path d="M10 6h10M10 12h10M10 18h10M4 5h1v3M4 11.5c.5-.6 2-.6 2 .5S4 14 4 14h2M4 17h2l-1 1.5c1 0 1 2-1 1.5"/>',
+  turbo: '<path d="M12 22c4 0 7-2.7 7-6.6 0-3.4-2.3-5.6-4.2-7.9-.4 2-1.4 3.3-2.8 3.9.4-3.5-1.2-6.8-4-9.4.2 3.4-3 6.4-3 10.9C5 18.9 8 22 12 22Z"/>',
+  sumo: '<circle cx="8" cy="12" r="5"/><circle cx="17.5" cy="12" r="4"/><path d="M13 5.5 14.5 3M13 18.5l1.5 2.5"/>',
+  paint: '<rect x="3" y="3" width="15" height="6" rx="2"/><path d="M18 6h2a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-8v3"/><rect x="10" y="14" width="4" height="7" rx="1"/>',
+  people: '<path d="M15 20H3v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2Zm6 0v-2a4 4 0 0 0-3-4m-2-10a3 3 0 0 1 0 6"/><circle cx="9" cy="7" r="3"/>',
+  check: '<path d="m5 12 4 4L19 6"/>',
+  copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 4H6a2 2 0 0 0-2 2v10"/>',
+  full: '<path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/>',
+  trophy: '<path d="M7 4h10v6a5 5 0 0 1-10 0V4Zm0 2H3v2a4 4 0 0 0 4 4m10-6h4v2a4 4 0 0 1-4 4m-5 3v5m-4 0h8"/>',
+  close: '<path d="m6 6 12 12M6 18 18 6"/>',
+  undo: '<path d="m9 5-5 5 5 5m-5-5h11a4 4 0 0 1 0 8h-3"/>',
+}
+
+export type IconName = keyof typeof ICONS
+
+export function icon(name: IconName) {
+  return `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg>`
+}
+
+export function escape(value: string) {
+  return value.replace(/[&<>"']/g, (match) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[match]!))
+}
+
+export const PALETTE = ['lilac', 'lime', 'pink', 'blue', 'peach', 'aqua', 'mauve', 'gold']
+/** Colores intensos por jugador para la pista de los juegos en vivo, en el mismo orden que PALETTE. */
+export const PLAYER_INK = ['#7552f0', '#7fa80f', '#e6457a', '#2f6ee8', '#ec7a3c', '#14a487', '#b24bc9', '#d29a07']
+const initial = (name: string) => escape(Array.from(name)[0]?.toUpperCase() ?? '?')
+export const avatar = (player: PlayerView) => `<span class="avatar ${PALETTE[player.color]}" aria-hidden="true">${initial(player.name)}</span>`
+
+/** Figuras de Vistazo y Eco: círculo, triángulo, cuadrado y estrella. */
+const SHAPE_PATHS = [
+  '<circle cx="50" cy="50" r="42"/>',
+  '<path d="M50 7 95 88H5Z"/>',
+  '<rect x="11" y="11" width="78" height="78" rx="9"/>',
+  '<path d="M50 4 61.8 37.6 97 38.2 68.9 59.6 79.1 93.4 50 73.3 20.9 93.4 31.1 59.6 3 38.2 38.2 37.6Z"/>',
+]
+export const SHAPE_NAMES = ['Círculo', 'Triángulo', 'Cuadrado', 'Estrella']
+export const FIGURE_INK = ['#6546da', '#e43e65', '#197862', '#d36717']
+export const shape = (kind: number, color = FIGURE_INK[kind], label = '') =>
+  `<svg class="figure" viewBox="0 0 100 100" fill="${color}" ${label ? `role="img" aria-label="${label}"` : 'aria-hidden="true"'}>${SHAPE_PATHS[kind]}</svg>`

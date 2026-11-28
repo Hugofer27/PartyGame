@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.wrangler/
+.env*
+!.env.example
+.dev.vars*
+.impeccable/
+# Herramientas locales de IA (skills y configuración del editor)
+.agents/
+.claude/
