@@ -1,8 +1,9 @@
 import {
-  EXTRAS, GAMES, GAME_KEYS, HATS, INK, LIVE_COUNTDOWN_MS, LIVE_GRACE_MS, MAX_PLAYERS, PARTY_ROUNDS, POINT_LIMIT, STROKE_LIMIT, gameMode, liveDuration, minimumPlayers,
-  type Game, type Phase, type Playlist, type Role, type RoundView, type Snapshot, type Stroke,
+  BOT_LEVELS, EXTRAS, GAMES, GAME_KEYS, HATS, INK, LIVE_COUNTDOWN_MS, LIVE_GRACE_MS, MAX_PLAYERS, PARTY_ROUNDS, POINT_LIMIT, STROKE_LIMIT, gameMode, liveDuration, minimumPlayers,
+  type BotLevel, type Game, type Phase, type Playlist, type Role, type RoundView, type Snapshot, type Stroke,
 } from '../shared/protocol.ts'
-import { shuffle } from './content.ts'
+import { randomInt, shuffle } from './content.ts'
+import { BOT_CLUES, botAnswer, botDrawing, botTaps } from './bots.ts'
 import { STEP_GAMES, type Answers, type StepGame } from './minigames.ts'
 
 const PROMPTS = [
@@ -26,7 +27,7 @@ const ROUND_POINTS = 100
 export const IDLE_MS = 6 * 60 * 60 * 1000
 
 /** `hat` y `extra` son opcionales para leer salas guardadas antes del ropero. */
-type Player = { id: string; name: string; color: number; score: number; token: string; ready?: boolean; hat?: number; extra?: number }
+type Player = { id: string; name: string; color: number; score: number; token: string; ready?: boolean; hat?: number; extra?: number; bot?: BotLevel }
 export type Member = { role: Role; id?: string }
 type Round = {
   id: string
@@ -48,13 +49,18 @@ type Round = {
   totals?: Record<string, number>
   stepPoints?: Record<string, number>
   phaseStartedAt?: number
+  pausedAt?: number
+  botTurn?: string
+  turboBotAt?: number
   livePoints?: Record<string, number>
   result?: NonNullable<RoundView['result']>
 }
 export type Room = {
   code: string; hostToken: string; players: Player[]; phase: Phase; order: Game[];
   roundIndex: number; round: Round | null; matches: number; expiresAt: number;
-  playlist?: Playlist;
+  playlist?: Playlist
+  selection?: Game[]
+  botDifficulty?: BotLevel
 }
 
 export function createRoom(code: string, now: number): Room {
@@ -75,7 +81,7 @@ export function joinRoom(room: Room, name: string): Player | string {
 export function authenticate(room: Room, token: unknown): Member | undefined {
   if (typeof token !== 'string' || token.length !== 36) return
   if (room.hostToken === token) return { role: 'host' }
-  const player = room.players.find((entry) => entry.token === token)
+  const player = room.players.find((entry) => !entry.bot && entry.token === token)
   if (player) return { role: 'player', id: player.id }
 }
 
@@ -182,8 +188,8 @@ function finish(room: Room, round: Round, now: number) {
   }
   if (round.game === 'trap') {
     for (const { id } of room.players) {
-      const net = (round.taps[id] ?? []).reduce((score, cue) => score + (round.cues![cue].target ? 1 : -1), 0)
-      points[id] = Math.round(ROUND_POINTS * Math.max(0, net) / 4)
+      const { hits, misses } = trapStats(round, id)
+      points[id] = Math.round(ROUND_POINTS * Math.max(0, hits - misses) / 4)
     }
   }
   if (round.totals) for (const id of Object.keys(points)) points[id] = round.totals[id] ?? 0
@@ -196,9 +202,70 @@ function finish(room: Room, round: Round, now: number) {
   room.phase = 'result'
 }
 
-export function advanceTime(room: Room, now: number): boolean {
+function trapStats(round: Round, id: string) {
+  const taps = round.taps[id] ?? []
+  const hits = taps.filter((cue) => round.cues?.[cue]?.target).length
+  return { hits, misses: taps.length - hits }
+}
+
+function botTurnKey(room: Room, round: Round) {
+  return `${room.phase}:${round.step ?? ''}:${round.cueId}`
+}
+
+function botDeadline(room: Room): number {
   const round = room.round
-  if (!round?.endsAt || now < round.endsAt) return false
+  if (!round?.endsAt || round.pausedAt !== undefined || !room.players.some(({ bot }) => bot)) return Infinity
+  if (round.botTurn === botTurnKey(room, round)) return Infinity
+  switch (room.phase) {
+    case 'trap': return round.endsAt - CUE_MS + 800
+    case 'draw': return round.endsAt - 42_000
+    case 'vote': return round.endsAt - 22_000
+    case 'clues': return room.players.every(({ bot }) => bot) ? round.endsAt - 55_000 : Infinity
+    case 'play': {
+      if (round.game === 'turbo') return round.turboBotAt ?? round.phaseStartedAt! + 900
+      if (round.game === 'clock') return round.endsAt - 900
+      return round.phaseStartedAt! + (round.game === 'bluff' && round.step === 0 ? 5_000 : 2_500)
+    }
+    default: return Infinity
+  }
+}
+
+export function nextRoomEvent(room: Room) {
+  return Math.min(room.expiresAt, room.round?.pausedAt !== undefined ? Infinity : room.round?.endsAt ?? Infinity, botDeadline(room))
+}
+
+function takeBotTurn(room: Room, round: Round, now: number, online: Set<string>) {
+  const turn = botTurnKey(room, round)
+  const turbo = room.phase === 'play' && round.game === 'turbo'
+  if (turbo && now + 900 < round.endsAt!) round.turboBotAt = now + 750
+  else round.botTurn = turn
+  if (room.phase === 'clues') { advancePhase(room, round, now); return }
+  for (const player of room.players) {
+    if (room.round !== round || botTurnKey(room, round) !== turn) break
+    const { bot, id, color } = player
+    if (!bot) continue
+    const member: Member = { role: 'player', id }
+    if (room.phase === 'trap' && botTaps(bot, round.cues![round.cueId].target)) {
+      act(room, member, { type: 'tap', roundId: round.id, cueId: round.cueId }, now, online)
+    } else if (room.phase === 'draw') {
+      act(room, member, { type: 'draw', roundId: round.id, strokes: botDrawing(color, bot, round.prompt) }, now, online)
+    } else if (room.phase === 'vote') {
+      const candidates = room.players.filter((other) => other.id !== id && (round.game === 'spy' || round.drawings[other.id]))
+      const target = candidates[randomInt(0, candidates.length - 1)]
+      if (target) act(room, member, { type: 'vote', roundId: round.id, playerId: target.id }, now, online)
+    } else if (room.phase === 'play') {
+      const data = stepGame(round)!.view(round.data, round.step!, 'reveal', round.answers!, id, true)
+      const value = botAnswer(data, bot, id, now - round.phaseStartedAt!, color)
+      act(room, member, { type: 'answer', roundId: round.id, step: round.step, value }, now, online)
+    }
+  }
+}
+
+export function advanceTime(room: Room, now: number, online = new Set<string>()): boolean {
+  const round = room.round
+  if (!round?.endsAt || round.pausedAt !== undefined) return false
+  if (now < round.endsAt && now >= botDeadline(room)) { takeBotTurn(room, round, now, online); return true }
+  if (now < round.endsAt) return false
   advancePhase(room, round, now)
   return true
 }
@@ -259,8 +326,10 @@ function canVote(round: Round, id: string) {
 }
 
 function captain(room: Room, online: Set<string>) {
-  return room.players.find(({ id }) => online.has(id))?.id
+  return room.players.find(({ id, bot }) => !bot && online.has(id))?.id
 }
+
+const isPresent = (player: Player, online: Set<string>) => Boolean(player.bot) || online.has(player.id)
 
 /** Party rápido: cinco minijuegos distintos al azar entre los que admiten a este grupo. */
 export function partyOrder(count: number): Game[] {
@@ -269,11 +338,12 @@ export function partyOrder(count: number): Game[] {
 
 function startMatch(room: Room, now: number, online: Set<string>) {
   const playlist = room.playlist ?? 'party'
-  const count = room.players.filter(({ id }) => online.has(id)).length
-  const minimum = minimumPlayers(playlist)
+  const count = room.players.filter((player) => isPresent(player, online)).length
+  const minimum = minimumPlayers(playlist, room.selection)
+  if (playlist === 'custom' && !room.selection?.length) return 'Selecciona al menos un minijuego.'
   if (count < minimum) return `Se necesitan ${minimum} jugadores conectados para empezar.`
-  if (room.players.some(({ id }) => !online.has(id))) return 'Espera a los jugadores desconectados o quítalos del lobby.'
-  room.order = playlist === 'party' ? partyOrder(count) : [playlist]
+  if (room.players.some((player) => !isPresent(player, online))) return 'Espera a los jugadores desconectados o quítalos del lobby.'
+  room.order = playlist === 'party' ? partyOrder(count) : playlist === 'custom' ? [...room.selection!] : [playlist]
   room.matches++
   room.roundIndex = 0
   for (const player of room.players) { player.score = 0; player.ready = false }
@@ -301,6 +371,20 @@ export function act(room: Room, member: Member, input: Record<string, unknown>, 
   const id = member.id
   const canLead = member.role === 'host' || Boolean(id && id === captain(room, online))
   if (type === 'input') return ''
+  if (type === 'pause') {
+    if (member.role !== 'host' || !round || roundId !== round.id || typeof input.paused !== 'boolean' || round.endsAt === null) return ''
+    if (input.paused === (round.pausedAt !== undefined)) return ''
+    if (input.paused) round.pausedAt = now
+    else {
+      const elapsed = now - round.pausedAt!
+      round.endsAt += elapsed
+      if (round.phaseStartedAt !== undefined) round.phaseStartedAt += elapsed
+      if (round.turboBotAt !== undefined) round.turboBotAt += elapsed
+      delete round.pausedAt
+    }
+    return
+  }
+  if (round?.pausedAt !== undefined) return 'La partida está en pausa.'
   if (type === 'ready' && room.phase === 'lobby' && id && typeof input.ready === 'boolean') {
     const player = room.players.find((entry) => entry.id === id)
     if (player) { player.ready = input.ready; return }
@@ -331,10 +415,34 @@ export function act(room: Room, member: Member, input: Record<string, unknown>, 
       room.playlist = playlist as Playlist
       return
     }
+    if (type === 'selection' && room.phase === 'lobby') {
+      const games = input.games
+      if (!Array.isArray(games) || games.length > GAME_KEYS.length || !games.every((game) => GAME_KEYS.includes(game)) || new Set(games).size !== games.length) return 'Elige minijuegos disponibles.'
+      room.selection = [...games]
+      room.playlist = 'custom'
+      return
+    }
+    if (type === 'bots' && room.phase === 'lobby' && member.role === 'host') {
+      const count = input.count as number
+      const difficulty = input.difficulty as BotLevel
+      const bots = room.players.filter(({ bot }) => bot)
+      if (!Number.isInteger(count) || count < 0 || count > MAX_PLAYERS - (room.players.length - bots.length) || !BOT_LEVELS.includes(difficulty)) return 'Revisa la cantidad y la dificultad de los bots.'
+      room.botDifficulty = difficulty
+      const removed = new Set(bots.slice(count))
+      room.players = room.players.filter((player) => !removed.has(player))
+      for (const bot of bots.slice(0, count)) bot.bot = difficulty
+      for (let i = bots.length, label = 1; i < count; i++) {
+        while (room.players.some(({ name }) => name.toLowerCase() === `bot ${label}`)) label++
+        const bot = joinRoom(room, `Bot ${label++}`)
+        if (typeof bot !== 'string') bot.bot = difficulty
+      }
+      return
+    }
     if (type === 'remove' && room.phase === 'lobby') {
-      if (typeof playerId !== 'string' || !room.players.some(({ id }) => id === playerId)) return 'Ese jugador ya salió.'
-      if (member.role !== 'host' && online.has(playerId)) return 'Solo la pantalla grande puede quitar a un jugador conectado.'
-      room.players = room.players.filter(({ id }) => id !== playerId)
+      const player = room.players.find(({ id }) => id === playerId)
+      if (!player) return 'Ese jugador ya salió.'
+      if (member.role !== 'host' && isPresent(player, online)) return 'Solo la pantalla grande puede quitar a un jugador conectado.'
+      room.players = room.players.filter((entry) => entry !== player)
       return
     }
     if (type === 'again' && room.phase === 'finished') return startMatch(room, now, online)
@@ -361,7 +469,7 @@ export function act(room: Room, member: Member, input: Record<string, unknown>, 
       if (typeof accepted === 'string') return accepted
       if (accepted.value === answers[id]) return ''
       answers[id] = accepted.value
-      const present = room.players.filter((player) => online.has(player.id))
+      const present = room.players.filter((player) => isPresent(player, online))
       if (module.waitAll && present.every((player) => answers[player.id] !== undefined)) endPlay(room, round, now)
       return
     }
@@ -395,19 +503,24 @@ export function snapshot(room: Room, member: Member, online: Set<string>, now: n
   const { round, phase } = room
   const captainId = captain(room, online)
   const state: Snapshot = {
-    type: 'state', serverTime: now, code: room.code, phase, playlist: room.playlist ?? 'party', captainId, round: null,
+    type: 'state', serverTime: now, code: room.code, phase, playlist: room.playlist ?? 'party', selection: room.selection, botDifficulty: room.botDifficulty, captainId, round: null,
     you: { role, id, canLead: role === 'host' || Boolean(id && id === captainId) },
-    players: room.players.map((player) => ({ id: player.id, name: player.name, color: player.color, score: player.score, online: online.has(player.id), ready: Boolean(player.ready), hat: player.hat ?? 0, extra: player.extra ?? 0 })),
+    players: room.players.map((player) => ({ id: player.id, name: player.name, color: player.color, score: player.score, online: isPresent(player, online), ready: Boolean(player.bot || player.ready), hat: player.hat ?? 0, extra: player.extra ?? 0, bot: player.bot })),
   }
   if (!round) return state
 
-  const view: RoundView = { id: round.id, game: round.game, number: room.roundIndex + 1, total: room.order.length, endsAt: round.endsAt }
+  const view: RoundView = { id: round.id, game: round.game, number: room.roundIndex + 1, total: room.order.length, endsAt: round.endsAt, pausedAt: round.pausedAt }
   if (round.game === 'draw') {
     if (phase === 'draw' || phase === 'vote' || phase === 'result') view.prompt = round.prompt
     if (phase === 'draw') view.drawingCount = Object.keys(round.drawings).length
     if (phase === 'vote' || phase === 'result') view.drawings = Object.entries(round.drawings).map(([playerId, strokes]) => ({ playerId, strokes }))
   }
-  if (round.game === 'spy' && phase === 'clues') view.clueOrder = round.clueOrder
+  if (round.game === 'spy' && phase === 'clues') {
+    view.clueOrder = round.clueOrder
+    view.botClues = Object.fromEntries(room.players.filter(({ bot }) => bot).map((player) => [
+      player.id, BOT_CLUES[round.words![player.id === round.spyId ? 1 : 0]],
+    ]))
+  }
   if (round.game === 'spy' && (phase === 'clues' || phase === 'vote') && id) state.you.word = round.words![id === round.spyId ? 1 : 0]
   if (phase === 'vote') {
     view.voteCount = Object.keys(round.votes).length
@@ -422,8 +535,8 @@ export function snapshot(room: Room, member: Member, online: Set<string>, now: n
     view.steps = module.steps(round.data)
     view.startedAt = round.phaseStartedAt
     view.data = module.view(round.data, step, phase, round.answers!, id, role === 'host')
-    view.expected = room.players.filter((player) => online.has(player.id)).length
-    view.answered = room.players.filter((player) => online.has(player.id) && answers[player.id] !== undefined).length
+    view.expected = room.players.filter((player) => isPresent(player, online)).length
+    view.answered = room.players.filter((player) => isPresent(player, online) && answers[player.id] !== undefined).length
     if (phase === 'reveal') view.stepPoints = round.stepPoints
     if (id) {
       state.you.answered = answers[id] !== undefined
@@ -431,7 +544,12 @@ export function snapshot(room: Room, member: Member, online: Set<string>, now: n
     }
   }
   if (phase === 'live') view.startedAt = round.phaseStartedAt
-  if (phase === 'result') view.result = round.result
+  if (phase === 'result') {
+    view.result = round.result
+    if (round.game === 'trap' && view.result) {
+      view.result = { ...view.result, trapStats: Object.fromEntries(room.players.map(({ id }) => [id, trapStats(round, id)])) }
+    }
+  }
   if (id) {
     state.you.submitted = Boolean(round.drawings[id])
     state.you.voted = round.votes[id]

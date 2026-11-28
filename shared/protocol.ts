@@ -37,12 +37,16 @@ export const GAMES = {
 } as const satisfies Record<string, GameInfo>
 
 export type Game = keyof typeof GAMES
-export type Playlist = 'party' | Game
+export type Playlist = 'party' | 'custom' | Game
+export const BOT_LEVELS = ['easy', 'normal', 'hard'] as const
+export type BotLevel = typeof BOT_LEVELS[number]
 export const GAME_KEYS = Object.keys(GAMES) as Game[]
 export const gameMode = (game: Game): GameMode => GAMES[game].mode
 export const liveDuration = (game: Game) => (GAMES[game] as GameInfo).duration ?? 0
 
-export const minimumPlayers = (playlist: Playlist) => playlist === 'party' ? MIN_PLAYERS : GAMES[playlist].minPlayers
+export const minimumPlayers = (playlist: Playlist, selection: Game[] = []) => playlist === 'party' ? MIN_PLAYERS
+  : playlist === 'custom' ? Math.max(MIN_PLAYERS, ...selection.map((game) => GAMES[game].minPlayers))
+    : GAMES[playlist].minPlayers
 
 /** Ropero del fantasma: el índice 0 de cada lista es "sin nada". */
 export const HATS = ['Sin gorro', 'Fiesta', 'Copa', 'Corona', 'Lana', 'Bruja', 'Gorra', 'Moño', 'Flor', 'Vikingo', 'Chef', 'Hélice', 'Aureola'] as const
@@ -54,7 +58,7 @@ export type Role = 'host' | 'player'
 export type Point = [number, number]
 export type Stroke = { color: number; points: Point[] }
 export type Drawing = { playerId: string; strokes: Stroke[] }
-export type PlayerView = { id: string; name: string; color: number; score: number; online: boolean; ready: boolean } & Look
+export type PlayerView = { id: string; name: string; color: number; score: number; online: boolean; ready: boolean; bot?: BotLevel } & Look
 export type Session = { code: string; token: string; role: Role }
 
 /** Figura de Vistazo: posición 0–1000, figura y color. */
@@ -77,10 +81,12 @@ export type RoundView = {
   total: number
   endsAt: number | null
   startedAt?: number
+  pausedAt?: number
   prompt?: string
   drawingCount?: number
   drawings?: Drawing[]
   clueOrder?: string[]
+  botClues?: Record<string, string>
   cue?: { id: number; label: string; total: number }
   voteCount?: number
   eligible?: number
@@ -90,7 +96,7 @@ export type RoundView = {
   answered?: number
   expected?: number
   stepPoints?: Record<string, number>
-  result?: { points: Record<string, number>; votes?: Record<string, number>; spyId?: string; words?: string[] }
+  result?: { points: Record<string, number>; votes?: Record<string, number>; spyId?: string; words?: string[]; trapStats?: Record<string, { hits: number; misses: number }> }
 }
 
 export type Snapshot = {
@@ -99,6 +105,8 @@ export type Snapshot = {
   code: string
   phase: Phase
   playlist: Playlist
+  selection?: Game[]
+  botDifficulty?: BotLevel
   captainId?: string
   players: PlayerView[]
   round: RoundView | null
@@ -109,6 +117,9 @@ export type LiveInput = { type: 'input'; x: number; y: number; b: number }
 
 export type Action =
   | { type: 'start' | 'again' | 'lobby' }
+  | { type: 'pause'; roundId: string; paused: boolean }
+  | { type: 'selection'; games: Game[] }
+  | { type: 'bots'; count: number; difficulty: BotLevel }
   | { type: 'ready'; ready: boolean }
   | ({ type: 'look' } & Look)
   | { type: 'playlist'; playlist: Playlist }

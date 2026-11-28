@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { act, advanceTime, authenticate, createRoom, joinRoom, partyOrder, restoreRoundTimer, snapshot, type Room } from '../server/game.ts'
+import { act, advanceTime, authenticate, createRoom, joinRoom, nextRoomEvent, partyOrder, restoreRoundTimer, snapshot, type Room } from '../server/game.ts'
 import { EXTRAS, GAMES, GAME_KEYS, HATS, PARTY_ROUNDS, type Game, type StepData } from '../shared/protocol.ts'
 
 const HOST = { role: 'host' } as const
@@ -323,4 +323,53 @@ test('live games accept a clamped result only from the big screen', () => {
   assert.equal(room.phase, 'result')
   assert.deepEqual(room.players.map(({ score }) => score), [100, 0, 42, 0])
   assert.equal(playerActs(0, { type: 'input', x: 1, y: 1, b: 0 }), '')
+})
+
+test('the TV can pause and resume the current step without spending its time', () => {
+  const { room, host, playerActs, answer, online } = party('quiz')
+  const round = room.round!
+  const initialStart = round.phaseStartedAt!
+  const initialEnd = round.endsAt!
+  const pause = initialStart + 500
+  assert.equal(playerActs(0, { type: 'pause', paused: true }, pause), '')
+  assert.equal(host('pause', pause, { paused: true }), undefined)
+  assert.equal(nextRoomEvent(room), room.expiresAt)
+  assert.equal(advanceTime(room, initialEnd + 10_000, online), false)
+  assert.match(answer(0, 0, initialEnd + 10_000)!, /pausa/)
+  assert.equal(snapshot(room, HOST, online, initialEnd).round?.pausedAt, pause)
+
+  const resume = initialEnd + 11_000
+  assert.equal(host('pause', resume, { paused: false }), undefined)
+  assert.equal(round.phaseStartedAt, initialStart + resume - pause)
+  assert.equal(nextRoomEvent(room), initialEnd + resume - pause)
+  assert.equal(answer(0, 0, resume + 50), undefined)
+  assert.equal((round.answers![0][room.players[0].id] as { ms: number }).ms, 550)
+})
+
+test('an ordered gallery selection can run all games with configured bots', () => {
+  const { room, host, online } = lobby([])
+  const games = [...GAME_KEYS].reverse()
+  assert.match(host('selection', START, { games: ['quiz', 'quiz'] })!, /disponibles/)
+  assert.equal(host('selection', START, { games }), undefined)
+  assert.match(host('start')!, /3 jugadores/)
+  assert.match(host('bots', START, { count: 9, difficulty: 'hard' })!, /cantidad/)
+  assert.equal(host('bots', START, { count: 3, difficulty: 'hard' }), undefined)
+  const botRoom = snapshot(room, HOST, online, START)
+  assert.equal(botRoom.captainId, undefined)
+  assert(botRoom.players.every(({ bot, ready, online }) => bot === 'hard' && ready && online))
+  assert.equal(host('start'), undefined)
+  assert.deepEqual(room.order, games)
+
+  const completed: Game[] = []
+  for (let events = 0; room.phase !== 'finished'; events++) {
+    assert(events < 250)
+    const now = nextRoomEvent(room)
+    if (room.phase === 'result') {
+      completed.push(room.round!.game)
+      if (room.round!.game === 'draw') assert.equal(Object.keys(room.round!.drawings).length, 3)
+      if (room.round!.game === 'quiz') assert(room.round!.answers?.every((answers) => Object.keys(answers).length === 3))
+    }
+    assert.equal(advanceTime(room, now, online), true)
+  }
+  assert.deepEqual(completed, games)
 })
