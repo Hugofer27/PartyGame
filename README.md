@@ -51,6 +51,8 @@ Elige una secuencia desde la galería o usa **Party rápido** para jugar cinco m
 3. En el repositorio de GitHub, configura `VITE_API_URL` como variable de Actions con esa URL. En **Settings → Pages**, elige **GitHub Actions** como fuente.
 4. Ejecuta **Publicar en GitHub Pages** y abre la URL de Pages. La web usa la ruta relativa del repositorio y los enlaces de sala funcionan con el fragmento `#entrar/CÓDIGO`.
 
+Al confirmar una publicación, comparte el [enlace para abrir JuegoParty](https://hugofer27.github.io/PartyGame/). La pantalla de inicio muestra la versión y el identificador corto del commit publicado.
+
 ## Código y comprobaciones
 
 - `web/` contiene las vistas adaptables de la tele y el control. `games.ts` pinta los juegos por pasos y `live.ts` corre la física de los juegos en vivo y el joystick.

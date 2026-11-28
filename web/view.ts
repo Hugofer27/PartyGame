@@ -7,6 +7,9 @@ import { fraction, language, t } from './i18n.ts'
 import { gameCopy } from './english.ts'
 import { roomCopy } from './english-content.ts'
 
+declare const __JUEGOPARTY_VERSION__: string
+declare const __JUEGOPARTY_REVISION__: string
+
 const COLOR_NAMES = ['lila', 'lima', 'rosa', 'azul', 'durazno', 'turquesa', 'malva', 'dorado']
 const ENGLISH_COLORS = ['lilac', 'lime', 'pink', 'blue', 'peach', 'turquoise', 'mauve', 'gold']
 const ENGLISH_HATS = ['No hat', 'Party hat', 'Top hat', 'Crown', 'Beanie', 'Witch hat', 'Cap', 'Bow', 'Flower', 'Viking helmet', 'Chef hat', 'Propeller hat', 'Halo']
@@ -69,7 +72,10 @@ export function home() {
         <button class="btn btn-primary" data-ui="create">${icon('tv')} ${t('Crear una sala', 'Create a room')} ${icon('arrow')}</button>
         <a class="btn btn-outline" href="#entrar">${icon('phone')} ${t('Unirme con código', 'Join with a code')}</a>
       </div>
-      <span class="hero-meta">${icon('people')} ${t('2–8 jugadores', '2–8 players')} <span aria-hidden="true">·</span> ${t('Desde el navegador', 'In your browser')}</span>
+      <span class="hero-meta">
+        ${icon('people')} ${t('2–8 jugadores', '2–8 players')} <span aria-hidden="true">·</span> ${t('Desde el navegador', 'In your browser')}
+        <span class="release-version">${t('Versión', 'Version')} ${__JUEGOPARTY_VERSION__} · ${__JUEGOPARTY_REVISION__ || 'local'}</span>
+      </span>
     </div>
     <div class="hero-art"><img src="${control}" alt="" width="1448" height="1086" fetchpriority="high" /></div>
   </section>

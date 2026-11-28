@@ -1,6 +1,7 @@
 import { isIPv4 } from 'node:net'
 import { networkInterfaces } from 'node:os'
 import { defineConfig } from 'vite'
+import packageInfo from './package.json' with { type: 'json' }
 
 function lanHost() {
   const override = process.env.JUEGOPARTY_LAN_HOST
@@ -17,7 +18,11 @@ function lanHost() {
 
 export default defineConfig(({ command }) => ({
   base: './',
-  define: { __JUEGOPARTY_LAN_HOST__: JSON.stringify(command === 'serve' ? lanHost() : '') },
+  define: {
+    __JUEGOPARTY_LAN_HOST__: JSON.stringify(command === 'serve' ? lanHost() : ''),
+    __JUEGOPARTY_VERSION__: JSON.stringify(packageInfo.version),
+    __JUEGOPARTY_REVISION__: JSON.stringify(command === 'build' ? process.env.GITHUB_SHA?.slice(0, 7) ?? '' : ''),
+  },
   server: {
     host: '0.0.0.0',
     port: 5173,
