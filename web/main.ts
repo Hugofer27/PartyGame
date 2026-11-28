@@ -4,6 +4,7 @@ import './styles.css'
 import './games.css'
 import './controller.css'
 import './victory.css'
+import './landing.css'
 import './previews.ts'
 import QRCode from 'qrcode'
 import { EXTRAS, HATS, ROOM_CODE, gameMode, type Action, type BotLevel, type Game, type Phase, type Playlist, type Role, type Session, type Snapshot } from '../shared/protocol.ts'
@@ -12,7 +13,7 @@ import { bindPad, paint, type Draft } from './drawing.ts'
 import { handlePress, handleUi, patchHost, playerFrame, tick } from './games.ts'
 import { mountHost, mountPad, onInput, stopLive, suspendPad, syncLivePause, unmountPad } from './live.ts'
 import { music, onSoundChange, setSound, sfx, soundState, unlock, type Effect, type Track } from './sound.ts'
-import { home, icon, joinForm, roomView, topbar, waiting } from './view.ts'
+import { filterLandingGames, home, icon, joinForm, roomView, topbar, waiting } from './view.ts'
 import { changeLanguage, fraction, t } from './i18n.ts'
 import { noticeCopy } from './english.ts'
 
@@ -39,6 +40,7 @@ let pad: ReturnType<typeof bindPad> | undefined
 let draftKey = ''
 let lastTick = ''
 let soundWasLocked = false
+let creatingRoom = false
 
 function paintPageLanguage() {
   document.title = t('JuegoParty · Minijuegos para amigos', 'JuegoParty · Minigames for friends')
@@ -424,6 +426,8 @@ for (const type of ['pointerdown', 'keydown'] as const) {
 }
 
 async function openRoom(button: HTMLButtonElement, code?: string, name?: string) {
+  if (!code && creatingRoom) return
+  if (!code) creatingRoom = true
   button.disabled = true
   const from = currentRoute
   try {
@@ -431,7 +435,10 @@ async function openRoom(button: HTMLButtonElement, code?: string, name?: string)
     if (from === currentRoute) remember(session)
   } catch (error) {
     if (from === currentRoute) showNotice((error as Error).message)
-  } finally { button.disabled = false }
+  } finally {
+    if (!code) creatingRoom = false
+    button.disabled = false
+  }
 }
 
 function releaseButton() {
@@ -579,7 +586,8 @@ document.addEventListener('click', (event) => {
         root.innerHTML = joinForm(String(fields.get('code') ?? ''))
         root.querySelector<HTMLInputElement>('#nickname')!.value = String(fields.get('name') ?? '')
       } else {
-        root.innerHTML = document.body.dataset.view === 'inicio' ? home() : waiting()
+        const filter = root.querySelector<HTMLElement>('[data-ui="game-filter"][aria-pressed="true"]')?.dataset.id
+        root.innerHTML = document.body.dataset.view === 'inicio' ? home(filter) : waiting()
       }
       if (definition !== undefined) {
         const textarea = root.querySelector<HTMLTextAreaElement>('#bluff-text')
@@ -589,7 +597,13 @@ document.addEventListener('click', (event) => {
       break
     }
     case 'create': void openRoom(target as HTMLButtonElement); break
-    case 'help': document.getElementById('como')?.focus(); break
+    case 'help': {
+      const section = document.getElementById(target.dataset.id ?? 'como')
+      section?.focus({ preventScroll: true })
+      section?.scrollIntoView({ block: 'start' })
+      break
+    }
+    case 'game-filter': filterLandingGames(root, target.dataset.id ?? 'all'); break
     case 'copy': if (state) void copyInvite(state.code); break
     case 'sound':
       if (soundWasLocked) unlock()
