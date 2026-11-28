@@ -1,6 +1,6 @@
 # Minijuegos de JuegoParty
 
-Especificación de los 13 minijuegos. Describe reglas, entradas, puntuación y valores de ajuste. Los valores numéricos son hipótesis de diseño: se probaron con pruebas automáticas y con bots en el navegador, todavía no con un grupo real.
+Especificación de los 25 minijuegos. Describe reglas, entradas, puntuación y valores de ajuste. Los valores numéricos son hipótesis pendientes de validar con un grupo real.
 
 ## Promesa para el grupo
 
@@ -11,10 +11,13 @@ Una tele reúne a todos y cada teléfono es un control. Cada ronda se entiende e
 - **Ronda**: intro (8 s, se lee la regla) → juego → resultado (10 s, marcador).
 - **Puntos**: cada ronda reparte hasta **100 puntos por persona**. Así todos los minijuegos pesan lo mismo en el marcador.
 - **Party rápido**: 5 minijuegos distintos al azar entre los que admiten al número de personas conectadas.
+- **Entre rondas**: con al menos dos personas conectadas, se elige una pregunta «¿Quién del grupo?» sin repetirla en la partida. Cada persona puede votar una vez, incluso por sí misma. La votación dura hasta 12 s, el recuento se ve durante 5 s y el marcador no cambia.
 - **Juegos por pasos** (`step`): cada paso pasa por *show* (solo mira la tele), *play* (responden los teléfonos) y *reveal* (la tele explica quién sumó). Si toda la gente conectada ya respondió, el paso termina antes.
 - **Juegos en vivo** (`live`): el teléfono es un joystick con un botón. La tele corre la física y al final reporta los puntos. El servidor acepta el resultado solo de la tele y lo limita a 0–100.
 
 ## Resumen
+
+Los doce minijuegos nuevos se detallan en [Ideas de minijuegos](ideas-20-minijuegos.md#resumen).
 
 | Juego | Tipo | Desde | Entrada en el teléfono | Decisión principal | Puntos por ronda |
 | --- | --- | --- | --- | --- | --- |

@@ -2,6 +2,7 @@ import { ECHO_BEAT_MS, ECHO_LEAD_MS, type Figure, type PlayerView, type Snapshot
 import { FIGURE_INK, PALETTE, SHAPE_NAMES, avatar, escape, icon, shape } from './ui.ts'
 import { fraction, language, t } from './i18n.ts'
 import { roomCopy } from './english-content.ts'
+import { numberStepCopy } from './number-step-copy.ts'
 
 type Kind = StepData['kind']
 type Data<K extends Kind> = Extract<StepData, { kind: K }>
@@ -16,8 +17,8 @@ const tellCount = (kind: number) => t(COUNT_TELL[kind], `Count the ${ENGLISH_SHA
 const askCount = (kind: number) => t(COUNT_ASK[kind], `How many ${ENGLISH_SHAPES[kind]} were there?`)
 /** Color neutro para la figura que se pide: cuentan todas, sin importar su color. */
 const TARGET_INK = '#271947'
-const UNITS: Partial<Record<Kind, string>> = { clock: 'Intento', count: 'Vistazo', quiz: 'Pregunta', majority: 'Pregunta', echo: 'Nivel', order: 'Lista' }
-const ENGLISH_UNITS: Partial<Record<Kind, string>> = { clock: 'Attempt', count: 'Glance', quiz: 'Question', majority: 'Question', echo: 'Level', order: 'List' }
+const UNITS: Partial<Record<Kind, string>> = { clock: 'Intento', count: 'Vistazo', quiz: 'Pregunta', majority: 'Pregunta', echo: 'Nivel', order: 'Lista', higher: 'Comparación', estimate: 'Pregunta' }
+const ENGLISH_UNITS: Partial<Record<Kind, string>> = { clock: 'Attempt', count: 'Glance', quiz: 'Question', majority: 'Question', echo: 'Level', order: 'List', higher: 'Comparison', estimate: 'Question' }
 
 // ——— Estado local del teléfono para el paso actual ———
 type Local = { key: string; digits: string; seq: number[]; order: number[]; taps: number; last: number; sent: number; lastSend: number; pressed: boolean }
@@ -43,6 +44,7 @@ const center = (body: string, extra = '') => `<div class="stage-center ${extra}"
 const answered = (state: Snapshot, noun = t('respondieron', 'answered')) => `<p class="answered round-progress">${icon('people')} <strong data-progress>${fraction(state.round!.answered ?? 0, state.round!.expected ?? 0)}</strong> ${noun}</p>`
 const mine = (state: Snapshot) => state.round?.stepPoints?.[state.you.id!] ?? 0
 const copy = (text: string) => escape(roomCopy(text))
+const numberCopy = (text: string) => escape(numberStepCopy(text))
 const noAnswer = () => t('No respondió', 'No answer')
 const avatars = (state: Snapshot, ids: string[]) => ids.length ? `<span class="pickers">${ids.map((id) => find(state, id)).filter(Boolean).map((player) => avatar(player!)).join('')}</span>` : ''
 
@@ -90,6 +92,8 @@ function choices(options: { id: string; text: string; note?: string; disabled?: 
 
 const decimal = (value: number, digits: number) => language() === 'es' ? value.toFixed(digits).replace('.', ',') : value.toFixed(digits)
 const seconds = (ms: number) => `${decimal(ms / 1000, 2)} s`
+const wholeNumber = (value: number) => new Intl.NumberFormat(language()).format(value)
+const direction = (pick: number) => pick === 1 ? t('Más', 'Higher') : t('Menos', 'Lower')
 const pickersOf = (picks: Record<string, number | null> | undefined, index: number) => Object.entries(picks ?? {}).filter(([, pick]) => pick === index).map(([id]) => id)
 
 function lanes(state: Snapshot, counts: Record<string, number>) {
@@ -165,6 +169,27 @@ export function hostStep(state: Snapshot): string {
         return result == null ? noAnswer() : `${fraction(result, data.items.length)} ${t('en su lugar', 'in the right place')}`
       })}</div>`
     }
+    case 'higher': {
+      const items = [[data.first, data.firstValue], [data.second, data.secondValue]] as const
+      const comparison = `<ul class="option-grid">${items.map(([item, value]) => `<li class="option"><span class="option-text">${numberCopy(item)}</span><strong class="tally">${value === undefined ? '?' : wholeNumber(value)}</strong></li>`).join('')}</ul>`
+      return `<div class="question-stage">${eyebrow(label(state))}<h1>${numberCopy(data.metric)}</h1>${comparison}${data.correct === undefined
+        ? `<p>${t('¿El segundo valor es mayor o menor que el primero?', 'Is the second value higher or lower than the first?')}</p>${answered(state)}`
+        : `<p>${t('Respuesta', 'Answer')} · <strong>${direction(data.correct)}</strong></p>${scoreCards(state, (player) => {
+          const pick = data.picks?.[player.id]
+          return pick == null ? noAnswer() : direction(pick)
+        })}`}</div>`
+    }
+    case 'estimate': {
+      if (data.answer === undefined) return center(`${eyebrow(label(state))}<h1>${numberCopy(data.question)}</h1>${answered(state)}`)
+      const answer = data.answer
+      return `<div class="reveal-grid"><div>${eyebrow(label(state))}<h1><span class="hl">${wholeNumber(answer)}</span></h1><p>${numberCopy(data.question)}</p></div>${scoreCards(state, (player) => {
+        const guess = data.guesses?.[player.id]
+        if (guess == null) return noAnswer()
+        if (guess === answer) return t('Exacto', 'Exact')
+        const distance = wholeNumber(Math.abs(guess - answer))
+        return t(`${wholeNumber(guess)} · diferencia de ${distance}`, `${wholeNumber(guess)} · off by ${distance}`)
+      })}</div>`
+    }
     case 'turbo': {
       if (phase === 'show') return center(`<h1>${t('¡Prepárense!', 'Get ready!')}</h1><p>${t('Alternen izquierda y derecha lo más rápido que puedan.', 'Alternate left and right as fast as you can.')}</p><div class="turbo-hint">${icon('back')}${icon('arrow')}</div>`)
       return `<div class="turbo-stage">${lanes(state, data.counts)}${phase === 'reveal' ? scoreCards(state) : ''}</div>`
@@ -187,6 +212,13 @@ export function patchHost(root: HTMLElement, state: Snapshot) {
 }
 
 // ——— Teléfono ———
+function numberEntry(heading: string, value: string, estimate = false) {
+  const digits = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((digit) => `<button data-ui="digit" data-id="${digit}">${digit}</button>`).join('')
+  const size = estimate ? ' style="font-size:clamp(1.4rem, 6vw, 3rem)"' : ''
+  return `<div class="count-entry"><div><h1>${heading}</h1><output class="digits"${size}>${value || '–'}</output></div>
+    <div class="keypad">${digits}<button data-ui="backspace" aria-label="${t('Borrar', 'Delete')}">${icon('back')}</button><button data-ui="digit" data-id="0">0</button><button class="is-send" data-ui="number-submit" aria-label="${t('Enviar', 'Submit')}" ${value ? '' : 'disabled'}>${icon('check')}</button></div></div>`
+}
+
 function echoPad(disabled: boolean) {
   return `<div class="echo-pad">${[0, 1, 2, 3].map((kind) => `<button data-ui="echo" data-id="${kind}" aria-label="${shapeName(kind)}" ${disabled ? 'disabled' : ''}>${shape(kind)}</button>`).join('')}</div>`
 }
@@ -212,9 +244,7 @@ export function playerStep(state: Snapshot): string {
       if (phase === 'show') return `${eyebrow(label(state))}<h1>${tellCount(data.shape)}</h1><div class="big-figure">${shape(data.shape, TARGET_INK)}</div><p>${t('De cualquier color. ¡Mira la tele!', 'Any color counts. Watch the TV!')}</p>`
       if (phase === 'play') {
         if (done) return sent(t(`Dijiste ${state.you.answer}`, `You guessed ${state.you.answer}`))
-        const digits = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((digit) => `<button data-ui="digit" data-id="${digit}">${digit}</button>`).join('')
-        return `<div class="count-entry"><div><h1>${askCount(data.shape)}</h1><output class="digits">${me.digits || '–'}</output></div>
-          <div class="keypad">${digits}<button data-ui="backspace" aria-label="${t('Borrar', 'Delete')}">${icon('back')}</button><button data-ui="digit" data-id="0">0</button><button class="is-send" data-ui="count-submit" aria-label="${t('Enviar', 'Submit')}" ${me.digits ? '' : 'disabled'}>${icon('check')}</button></div></div>`
+        return numberEntry(askCount(data.shape), me.digits)
       }
       const guess = data.guesses?.[id]
       return revealCard(state, t(`Había ${data.answer}`, `There were ${data.answer}`), guess == null ? t('No respondiste.', 'You didn’t answer.') : t(`Dijiste ${guess}.`, `You guessed ${guess}.`))
@@ -266,6 +296,28 @@ export function playerStep(state: Snapshot): string {
       const result = data.results?.[id]
       return revealCard(state, result == null ? noAnswer() : `${fraction(result, data.items.length)} ${t('en su lugar', 'in the right place')}`, `<ol class="mini-order">${(data.solution ?? []).map((index) => `<li>${copy(data.items[index])} <small>${copy(data.values![index])}</small></li>`).join('')}</ol>`)
     }
+    case 'higher': {
+      const pick = state.you.answer as number | undefined
+      if (phase === 'play') {
+        if (done && pick !== undefined) return sent(`${t('Elegiste', 'You chose')} ${direction(pick)}`)
+        return `${eyebrow(label(state))}<h1>${numberCopy(data.second)}</h1><p>${numberCopy(data.metric)} · ${numberCopy(data.first)} · ${wholeNumber(data.firstValue)}</p>${choices([0, 1].map((value) => ({ id: String(value), text: direction(value) })))}`
+      }
+      const matched = pick !== undefined && pick === data.correct
+      const actual = data.secondValue === undefined ? '' : `${numberCopy(data.second)} · ${wholeNumber(data.secondValue)} · ${direction(data.correct!)}`
+      const bonus = mine(state) === 20 ? `<br>${t('+4 por acertar las seis', '+4 for getting all six right')}` : ''
+      return revealCard(state, pick === undefined ? noAnswer() : matched ? t('¡Correcto!', 'Correct!') : t('Casi…', 'Not quite…'), `${actual}${bonus}`)
+    }
+    case 'estimate': {
+      const guess = state.you.answer as number | undefined
+      if (phase === 'play') {
+        if (done && guess !== undefined) return sent(t(`Dijiste ${wholeNumber(guess)}`, `You guessed ${wholeNumber(guess)}`))
+        return numberEntry(numberCopy(data.question), me.digits, true)
+      }
+      if (data.answer === undefined) return `<h1>${numberCopy(data.question)}</h1>`
+      const answer = wholeNumber(data.answer)
+      return revealCard(state, guess === data.answer ? t('¡Exacto!', 'Exactly right!') : answer,
+        guess === undefined ? noAnswer() : guess === data.answer ? answer : t(`Dijiste ${wholeNumber(guess)}.`, `You guessed ${wholeNumber(guess)}.`))
+    }
     case 'turbo': {
       const pad = (disabled: boolean) => `<div class="turbo-pad">${[0, 1].map((side) => `<button ${disabled ? 'disabled' : `data-press="turbo" data-id="${side}"`} aria-label="${side ? t('Derecha', 'Right') : t('Izquierda', 'Left')}">${icon(side ? 'arrow' : 'back')}</button>`).join('')}</div>`
       if (phase === 'show') return `<h1>${t('¡Prepárate!', 'Get ready!')}</h1><p>${t('Alterna izquierda y derecha.', 'Alternate left and right.')}</p>${pad(true)}`
@@ -288,9 +340,13 @@ export function handleUi(action: string, value: string | undefined, state: Snaps
   const me = localFor(state)
   const data = state.round.data
   switch (action) {
-    case 'digit': me.digits = String(Number(`${me.digits}${value}`.slice(-2))); return true
+    case 'digit':
+      if (data.kind === 'count') me.digits = String(Number(`${me.digits}${value}`.slice(-2)))
+      else if (data.kind === 'estimate' && me.digits.length < 7) me.digits = String(Number(`${me.digits}${value}`))
+      else return false
+      return true
     case 'backspace': me.digits = me.digits.slice(0, -1); return true
-    case 'count-submit': if (me.digits) submit(Number(me.digits)); return false
+    case 'number-submit': if (me.digits) submit(Number(me.digits)); return false
     case 'echo': {
       if (data.kind !== 'echo' || me.seq.length >= data.length) return false
       me.seq.push(Number(value))

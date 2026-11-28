@@ -1,5 +1,6 @@
 import { ECHO_BEAT_MS, ECHO_LEAD_MS, type Figure, type Game, type Phase, type StepData } from '../shared/protocol.ts'
 import { MAJORITY, ORDER_SETS, QUIZ, RARE_WORDS, randomInt, shuffle } from './content.ts'
+import { ESTIMATE_QUESTIONS, HIGHER_PAIRS } from './number-content.ts'
 
 export type Answers = Record<string, unknown>
 export type Timing = { show: number; play: number; reveal: number }
@@ -354,4 +355,73 @@ const turbo: StepGame<Record<string, never>> = {
   view: (_data, step, _phase, answers) => ({ kind: 'turbo', counts: { ...(answers[step] as Record<string, number>) } }),
 }
 
-export const STEP_GAMES: Partial<Record<Game, StepGame<any>>> = { clock, count, quiz, majority, bluff, echo, order, turbo }
+// ——— ¿Más o menos? ———
+type HigherComparison = {
+  metric: string; first: string; firstValue: number; second: string; secondValue: number; correct: 0 | 1
+}
+const HIGHER_STEPS = 6
+const higher: StepGame<{ comparisons: HigherComparison[] }> = {
+  prepare: () => ({
+    comparisons: shuffle(HIGHER_PAIRS).slice(0, HIGHER_STEPS).map(({ metric, items }) => {
+      const [[first, firstValue], [second, secondValue]] = shuffle(items)
+      return { metric, first, firstValue, second, secondValue, correct: secondValue > firstValue ? 1 : 0 }
+    }),
+  }),
+  steps: () => HIGHER_STEPS,
+  timing: () => ({ show: 0, play: 12_000, reveal: 5_000 }),
+  accept(_data, _step, value, { previous }) {
+    const repeated = once(previous)
+    if (repeated) return repeated
+    return isIndex(value, 2) ? { value } : 'Elige una de las opciones.'
+  },
+  waitAll: true,
+  score(data, step, answers) {
+    return Object.fromEntries(idsOf(answers[step]).map((id) => {
+      if (answers[step][id] !== data.comparisons[step].correct) return [id, 0]
+      const perfect = step === HIGHER_STEPS - 1 && data.comparisons.every(({ correct }, index) => answers[index][id] === correct)
+      return [id, perfect ? 20 : 16]
+    }))
+  },
+  view(data, step, phase, answers) {
+    const { metric, first, firstValue, second, secondValue, correct } = data.comparisons[step]
+    return {
+      kind: 'higher', metric, first, firstValue, second,
+      ...(phase === 'reveal' && { secondValue, correct, picks: answers[step] as Record<string, number> }),
+    }
+  },
+}
+
+// ——— Al tanteo ———
+const ESTIMATE_STEPS = 5
+const estimate: StepGame<{ questions: { question: string; answer: number }[] }> = {
+  prepare: () => ({ questions: shuffle(ESTIMATE_QUESTIONS).slice(0, ESTIMATE_STEPS) }),
+  steps: () => ESTIMATE_STEPS,
+  timing: () => ({ show: 0, play: 18_000, reveal: 6_000 }),
+  accept(_data, _step, value, { previous }) {
+    const repeated = once(previous)
+    if (repeated) return repeated
+    if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0 || value > 9_999_999) return 'Escribe un número entero del 0 al 9999999.'
+    return { value }
+  },
+  waitAll: true,
+  score(data, step, answers) {
+    const { answer } = data.questions[step]
+    const ranked = Object.entries(answers[step]).map(([id, guess]) => ({ id, distance: Math.abs((guess as number) - answer) }))
+      .sort((a, b) => a.distance - b.distance)
+    const points = [20, 14, 10]
+    let place = 0
+    return Object.fromEntries(ranked.map(({ id, distance }, index) => {
+      if (index === 0 || distance !== ranked[index - 1].distance) place = index
+      return [id, points[place] ?? 5]
+    }))
+  },
+  view(data, step, phase, answers) {
+    const { question, answer } = data.questions[step]
+    return {
+      kind: 'estimate', question,
+      ...(phase === 'reveal' && { answer, guesses: answers[step] as Record<string, number> }),
+    }
+  },
+}
+
+export const STEP_GAMES: Partial<Record<Game, StepGame<any>>> = { clock, count, quiz, majority, bluff, echo, order, turbo, higher, estimate }

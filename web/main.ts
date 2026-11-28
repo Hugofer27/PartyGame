@@ -166,6 +166,7 @@ function frameKey(snapshot: Snapshot) {
   const { serverTime: _time, ...rest } = snapshot
   const step = snapshot.phase === 'show' || snapshot.phase === 'play' || snapshot.phase === 'reveal'
   if (snapshot.phase === 'live') return `live:${snapshot.round?.id}:${snapshot.you.role}`
+  if (snapshot.phase === 'whoVote') return `who:${snapshot.round?.id}:${snapshot.you.role}:${snapshot.round?.who?.ownVote ?? ''}`
   if (snapshot.you.role === 'player' && step) return playerFrame(snapshot)
   if (snapshot.you.role === 'host' && snapshot.phase === 'play') return `play-host:${snapshot.round!.id}:${snapshot.round!.step}`
   if (snapshot.you.role === 'player' && snapshot.phase === 'draw') return `draw:${snapshot.round?.id}:${snapshot.you.submitted}`
@@ -195,7 +196,8 @@ function renderRoom(snapshot: Snapshot) {
       const round = snapshot.round
       if (progress && round) {
         const text = snapshot.phase === 'draw' ? fraction(round.drawingCount ?? 0, snapshot.players.length)
-          : snapshot.phase === 'vote' ? `${fraction(round.voteCount ?? 0, round.eligible ?? 0)} ${t('votos', 'votes')}` : fraction(round.answered ?? 0, round.expected ?? 0)
+          : snapshot.phase === 'vote' ? `${fraction(round.voteCount ?? 0, round.eligible ?? 0)} ${t('votos', 'votes')}`
+            : round.who ? fraction(round.who.answered, round.who.candidates.length) : fraction(round.answered ?? 0, round.expected ?? 0)
         if (progress.textContent !== text) progress.textContent = text
       }
     }
@@ -252,6 +254,7 @@ function roomFeedback(previous: Snapshot | null, next: Snapshot) {
   const recorded = next.you.role === 'player' && (
     (next.phase === 'draw' && next.you.submitted && !previous?.you.submitted)
     || (next.phase === 'vote' && next.you.voted && !previous?.you.voted)
+    || (next.phase === 'whoVote' && next.round?.who?.ownVote && !previous?.round?.who?.ownVote)
     || (next.phase === 'trap' && next.you.tapped && !previous?.you.tapped)
     || (next.phase === 'play' && next.you.answered && !previous?.you.answered)
   )
@@ -309,9 +312,9 @@ function updateClock() {
   const seconds = Math.max(0, Math.ceil((end - (state?.round?.pausedAt ?? Date.now() + clockOffset)) / 1000))
   const text = `${seconds} s`
   if (clock.textContent !== text) clock.textContent = text
-  clock.classList.toggle('urgent', seconds <= 5 && ['draw', 'clues', 'vote', 'play'].includes(state!.phase))
+  clock.classList.toggle('urgent', seconds <= 5 && ['draw', 'clues', 'vote', 'play', 'whoVote'].includes(state!.phase))
   const tick = `${state!.round!.id}:${state!.phase}:${state!.round!.step ?? ''}:${seconds}`
-  if (state!.round?.pausedAt === undefined && state!.you.role === 'host' && seconds > 0 && seconds <= 3 && tick !== lastTick && ['intro', 'draw', 'clues', 'vote', 'play'].includes(state!.phase)) {
+  if (state!.round?.pausedAt === undefined && state!.you.role === 'host' && seconds > 0 && seconds <= 3 && tick !== lastTick && ['intro', 'draw', 'clues', 'vote', 'play', 'whoVote'].includes(state!.phase)) {
     lastTick = tick
     sfx('tick')
   }
@@ -323,15 +326,15 @@ function trackFor(snapshot: Snapshot): Track {
   switch (snapshot.phase) {
     case 'lobby': return 'lobby'
     case 'finished': return 'finale'
-    case 'result': return 'results'
+    case 'result': case 'whoReveal': return 'results'
     case 'live': return 'action'
     case 'intro': return gameMode(snapshot.round!.game) === 'live' ? 'action' : 'think'
     default: return 'think'
   }
 }
 
-const PHASE_CUES: Partial<Record<Phase, Effect>> = { intro: 'reveal', show: 'reveal', reveal: 'reveal', play: 'go', draw: 'go', clues: 'go', trap: 'go', vote: 'go', result: 'tally', finished: 'fanfare' }
-const progress = (snapshot: Snapshot) => (snapshot.round?.answered ?? 0) + (snapshot.round?.voteCount ?? 0) + (snapshot.round?.drawingCount ?? 0)
+const PHASE_CUES: Partial<Record<Phase, Effect>> = { intro: 'reveal', show: 'reveal', reveal: 'reveal', play: 'go', draw: 'go', clues: 'go', trap: 'go', vote: 'go', result: 'tally', whoVote: 'go', whoReveal: 'tally', finished: 'fanfare' }
+const progress = (snapshot: Snapshot) => (snapshot.round?.answered ?? 0) + (snapshot.round?.voteCount ?? 0) + (snapshot.round?.drawingCount ?? 0) + (snapshot.round?.who?.answered ?? 0)
 
 /** Elige la música y los efectos comparando el estado anterior de la sala con el nuevo. */
 function soundCues(previous: Snapshot | null, next: Snapshot) {
@@ -474,7 +477,7 @@ function sendAction(button: HTMLButtonElement) {
       break
     }
     case 'launch': case 'skip': case 'next': action = { type, roundId }; break
-    case 'vote': action = { type, roundId, playerId }; break
+    case 'vote': case 'whoVote': action = { type, roundId, playerId }; break
     case 'tap': action = { type, roundId, cueId: state.round!.cue!.id }; break
     case 'answer': action = { type, roundId, step: state.round?.step ?? 0, value: state.round?.data?.kind === 'bluff' ? playerId : Number(playerId) }; break
     case 'draw': if (!draft?.strokes.length) return; action = { type, roundId, strokes: draft.strokes }; break

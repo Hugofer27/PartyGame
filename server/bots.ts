@@ -47,6 +47,13 @@ export function botAnswer(data: StepData, level: BotLevel, id: string, elapsed: 
       return value
     }
     case 'turbo': return Math.floor(elapsed * (taps + color * .16) / 1000)
+    case 'higher': return accurate() ? data.correct : 1 - data.correct!
+    case 'estimate': {
+      const answer = data.answer!
+      const spread = Math.max(1, Math.round(answer * error / 2_000))
+      const distance = randomInt(1, spread)
+      return Math.max(0, answer + pick([-distance, distance]))
+    }
   }
 }
 
