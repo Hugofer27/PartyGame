@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers'
 import { ROOM_CODE, type Role, type Session } from '../shared/protocol.ts'
-import { act, advanceTime, authenticate, createRoom, IDLE_MS, joinRoom, restoreRoundTimer, snapshot, type Member, type Room } from './game.ts'
+import { act, advanceTime, authenticate, createRoom, IDLE_MS, joinRoom, nextRoomEvent, restoreRoundTimer, snapshot, type Member, type Room } from './game.ts'
 
 interface Env { ROOMS: DurableObjectNamespace<PartyRoom> }
 
@@ -78,7 +78,7 @@ export class PartyRoom extends DurableObject<Env> {
   private save(room: Room) {
     return this.ctx.storage.transaction(async (tx) => {
       await tx.put(STATE_KEY, room)
-      await tx.setAlarm(Math.min(room.expiresAt, room.round?.endsAt ?? Infinity))
+      await tx.setAlarm(nextRoomEvent(room))
     })
   }
 
@@ -190,14 +190,15 @@ export class PartyRoom extends DurableObject<Env> {
       if (!input) { this.send(socket, { type: 'error', message: 'Acción inválida.' }); return }
 
       const now = Date.now()
-      let changed = advanceTime(room, now)
+      const online = this.online()
+      let changed = advanceTime(room, now, online)
       const member = this.member(socket)
       if (!member) {
         const identity = input.type === 'auth' ? authenticate(room, input.token) : undefined
         if (identity) { socket.serializeAttachment(identity); changed = true }
         else this.reject(socket, 'Tu acceso a esta sala ya no es válido.')
       } else {
-        const problem = act(room, member, input, now, this.online())
+        const problem = act(room, member, input, now, online)
         if (problem) this.send(socket, { type: 'error', message: problem })
         else if (problem === undefined) { room.expiresAt = now + IDLE_MS; changed = true }
       }
@@ -225,7 +226,7 @@ export class PartyRoom extends DurableObject<Env> {
     return this.run(async () => {
       const room = await this.load()
       if (!room) return
-      const changed = advanceTime(room, Date.now())
+      const changed = advanceTime(room, Date.now(), this.online())
       await this.save(room)
       if (changed) this.broadcast(room)
     })

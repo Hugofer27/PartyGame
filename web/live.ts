@@ -1,6 +1,7 @@
-import { LIVE_COUNTDOWN_MS, liveDuration, type Game, type LiveInput, type PlayerView, type Snapshot } from '../shared/protocol.ts'
+import { LIVE_COUNTDOWN_MS, liveDuration, type BotLevel, type Game, type LiveInput, type PlayerView, type Snapshot } from '../shared/protocol.ts'
 import { GHOST_ASPECT, GHOST_BODY_SPAN, ghostImage, type Mood } from './ghost.ts'
 import { sfx } from './sound.ts'
+import { t as gameText } from './i18n.ts'
 import { PLAYER_INK, avatar, escape } from './ui.ts'
 
 /**
@@ -25,17 +26,21 @@ type Body = {
   /** Hacia dónde mira el fantasma (1 derecha, -1 izquierda) y hasta cuándo festeja. */
   facing: number; cheerUntil: number
   lastB: number; dashAt: number
+  hitAt?: number; paintAt?: number
+  bot?: BotLevel; goal?: { x: number; y: number; until: number }
   outAt?: number; ghostUntil?: number; lastHit?: { by: string; at: number }
   kos: number; falls: number
 }
+type Effect = { kind: 'impact' | 'paint' | 'fall' | 'return'; x: number; y: number; at: number; color: string }
 type Sim = {
-  roundId: string; game: Game; start: number; duration: number
+  roundId: string; game: Game; start: number; duration: number; serverStart: number; pausedAt?: number
   bodies: Body[]; grid: Int8Array; ended: boolean; reported: boolean; lastReport: number
   /** Último segundo de la cuenta regresiva que sonó. */
   cue: number
   /** Milisegundos de ronda que ya simuló la física (paso fijo). */
   simTime: number; drawnAt: number; legendAt: number
   canvas?: HTMLCanvasElement; legend?: HTMLElement | null
+  effects: Effect[]; event?: { fallen: string; pusher?: string }
   report: (points: Record<string, number>) => boolean
 }
 
@@ -46,6 +51,7 @@ let watchdog: ReturnType<typeof setInterval> | undefined
 const STEP_MS = 1000 / 60
 /** Tope de pasos por llamada para no congelar la tele al volver de segundo plano. */
 const MAX_STEPS = 600
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 
 export function onInput(message: { id: string; x: number; y: number; b: number }) {
   inputs.set(message.id, { x: message.x / 100, y: message.y / 100, b: message.b, at: Date.now() })
@@ -54,7 +60,7 @@ export function onInput(message: { id: string; x: number; y: number; b: number }
 function spawn(game: Game, players: PlayerView[]): Body[] {
   return players.map((player, index) => {
     const angle = (index / players.length) * Math.PI * 2 - Math.PI / 2
-    const body = { id: player.id, name: player.name, color: player.color, hat: player.hat, extra: player.extra, index, vx: 0, vy: 0, facing: index % 2 ? -1 : 1, cheerUntil: 0, lastB: inputs.get(player.id)?.b ?? 0, dashAt: -Infinity, kos: 0, falls: 0 }
+    const body = { id: player.id, name: player.name, color: player.color, hat: player.hat, extra: player.extra, bot: player.bot, index, vx: 0, vy: 0, facing: index % 2 ? -1 : 1, cheerUntil: 0, lastB: inputs.get(player.id)?.b ?? 0, dashAt: -Infinity, kos: 0, falls: 0 }
     if (game === 'sumo') return { ...body, r: SUMO.body, x: SUMO.cx + Math.cos(angle) * SUMO.radius * 0.6, y: SUMO.cy + Math.sin(angle) * SUMO.radius * 0.6 }
     return { ...body, r: PAINT.body, x: W / 2 + Math.cos(angle) * 520, y: H / 2 + Math.sin(angle) * 300 }
   })
@@ -64,14 +70,15 @@ export function mountHost(canvas: HTMLCanvasElement, state: Snapshot, clockOffse
   const round = state.round!
   if (sim?.roundId !== round.id) {
     sim = {
-      roundId: round.id, game: round.game, start: round.startedAt! - clockOffset, duration: liveDuration(round.game),
+      roundId: round.id, game: round.game, start: round.startedAt! - clockOffset, serverStart: round.startedAt!, duration: liveDuration(round.game),
       bodies: spawn(round.game, state.players), grid: new Int8Array(PAINT.cols * PAINT.rows).fill(-1),
-      ended: false, reported: false, lastReport: 0, cue: Infinity, simTime: 0, drawnAt: 0, legendAt: 0, report,
+      ended: false, reported: false, lastReport: 0, cue: Infinity, simTime: 0, drawnAt: 0, legendAt: 0, effects: [], report,
     }
   }
   sim.canvas = canvas
   sim.legend = document.getElementById('live-legend')
   sim.report = report
+  syncLivePause(state)
   for (const body of sim.bodies) {
     const player = state.players.find(({ id }) => id === body.id)
     if (player) Object.assign(body, { name: player.name, hat: player.hat, extra: player.extra })
@@ -86,6 +93,14 @@ export function mountHost(canvas: HTMLCanvasElement, state: Snapshot, clockOffse
     advance(sim, now)
     if (now - sim.drawnAt > 400 && sim.canvas?.isConnected) paint(sim, now)
   }, 250)
+}
+
+export function syncLivePause(state: Snapshot) {
+  if (!sim || sim.roundId !== state.round?.id) return
+  const serverStart = state.round.startedAt!
+  sim.start += serverStart - sim.serverStart
+  sim.serverStart = serverStart
+  sim.pausedAt = state.round.pausedAt === undefined ? undefined : sim.start + state.round.pausedAt - serverStart
 }
 
 export function stopLive() {
@@ -105,7 +120,7 @@ function loop() {
 
 function advance(world: Sim, now: number) {
   const end = LIVE_COUNTDOWN_MS + world.duration
-  const target = Math.min(now - world.start, end)
+  const target = Math.min((world.pausedAt ?? now) - world.start, end)
   let steps = 0
   while (world.simTime + STEP_MS <= target && steps < MAX_STEPS) {
     world.simTime += STEP_MS
@@ -114,7 +129,7 @@ function advance(world: Sim, now: number) {
   }
   if (steps === MAX_STEPS) world.simTime = Math.max(world.simTime, target)
   cueSounds(world)
-  if (now - world.start >= end) {
+  if (world.pausedAt === undefined && now - world.start >= end) {
     if (!world.ended) sfx('whistle')
     world.ended = true
     if (!world.reported || now - world.lastReport > 1500) {
@@ -139,8 +154,55 @@ function cueSounds(world: Sim) {
 
 function paint(world: Sim, now: number) {
   world.drawnAt = now
-  draw(world, Math.max(world.simTime, Math.min(now - world.start, LIVE_COUNTDOWN_MS)))
+  draw(world, Math.max(world.simTime, Math.min((world.pausedAt ?? now) - world.start, LIVE_COUNTDOWN_MS)))
   if (now - world.legendAt > 300) { world.legendAt = now; legend(world) }
+}
+
+const BOT_DRIVE = {
+  easy: { speed: .56, reach: 1_350, dash: 4_800, lead: 0.04 },
+  normal: { speed: .81, reach: 820, dash: 2_800, lead: 0.13 },
+  hard: { speed: 1, reach: 370, dash: 1_650, lead: 0.25 },
+}
+
+function botDrive(world: Sim, body: Body, t: number) {
+  const skill = BOT_DRIVE[body.bot!]
+  if (!body.goal || body.goal.until <= t) {
+    let target: { x: number; y: number } = { x: W / 2, y: H / 2 }
+    if (world.game === 'sumo') {
+      const nearEdge = Math.hypot(body.x - SUMO.cx, body.y - SUMO.cy) > SUMO.radius * .76
+      if (!nearEdge) {
+        let closest = Infinity
+        for (const rival of world.bodies) {
+          if (rival === body || rival.outAt !== undefined) continue
+          const distance = Math.hypot(rival.x - body.x, rival.y - body.y)
+          if (distance < closest) {
+            closest = distance
+            target = { x: rival.x + rival.vx * skill.lead, y: rival.y + rival.vy * skill.lead }
+          }
+        }
+        const radial = Math.hypot(target.x - SUMO.cx, target.y - SUMO.cy)
+        if (radial > SUMO.radius * .82) {
+          target = { x: SUMO.cx + (target.x - SUMO.cx) * SUMO.radius * .82 / radial, y: SUMO.cy + (target.y - SUMO.cy) * SUMO.radius * .82 / radial }
+        }
+      }
+    } else {
+      for (let attempt = 0; attempt < 10; attempt++) {
+        const column = 2 + Math.floor(Math.random() * (PAINT.cols - 4))
+        const row = 2 + Math.floor(Math.random() * (PAINT.rows - 4))
+        if (world.grid[row * PAINT.cols + column] === body.index) continue
+        target = { x: (column + .5) * W / PAINT.cols, y: (row + .5) * H / PAINT.rows }
+        break
+      }
+    }
+    body.goal = { ...target, until: t + skill.reach + body.index * 17 }
+  }
+  const dx = body.goal.x - body.x
+  const dy = body.goal.y - body.y
+  const distance = Math.hypot(dx, dy)
+  const scale = skill.speed / Math.max(100, distance)
+  const dash = t > LIVE_COUNTDOWN_MS + skill.dash && t - body.dashAt >= skill.dash
+    && (world.game === 'sumo' ? distance > 75 && distance < 175 && Math.hypot(body.x - SUMO.cx, body.y - SUMO.cy) < 220 : distance > 190)
+  return { x: dx * scale, y: dy * scale, b: body.lastB + Number(dash) }
 }
 
 function update(world: Sim, dt: number, t: number) {
@@ -150,7 +212,8 @@ function update(world: Sim, dt: number, t: number) {
       continue
     }
     const received = inputs.get(body.id)
-    const input = received && Date.now() - received.at < STALE_MS ? received : { x: 0, y: 0, b: received?.b ?? body.lastB }
+    const input = body.bot ? botDrive(world, body, t)
+      : received && Date.now() - received.at < STALE_MS ? received : { x: 0, y: 0, b: received?.b ?? body.lastB }
     const length = Math.hypot(input.x, input.y)
     const scale = length > 1 ? 1 / length : 1
     body.vx += input.x * scale * ACCEL * dt
@@ -184,6 +247,8 @@ function update(world: Sim, dt: number, t: number) {
         const hit = body.lastHit
         const pusher = hit && hit.by !== body.id && t - hit.at <= SUMO.credit ? world.bodies.find(({ id }) => id === hit.by) : undefined
         if (pusher) { pusher.kos++; pusher.cheerUntil = t + 1200 }
+        world.event = { fallen: body.name, pusher: pusher?.name }
+        addEffect(world, { kind: 'fall', x: body.x, y: body.y, at: t, color: PLAYER_INK[body.color] })
         body.lastHit = undefined
       }
     }
@@ -193,7 +258,7 @@ function update(world: Sim, dt: number, t: number) {
       if (body.x > W - body.r) { body.x = W - body.r; body.vx = -Math.abs(body.vx) * 0.6 }
       if (body.y < body.r) { body.y = body.r; body.vy = Math.abs(body.vy) * 0.6 }
       if (body.y > H - body.r) { body.y = H - body.r; body.vy = -Math.abs(body.vy) * 0.6 }
-      paintUnder(world, body)
+      paintUnder(world, body, t)
     }
   }
 }
@@ -218,7 +283,11 @@ function collide(world: Sim, t: number) {
       const approach = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny
       if (approach <= 0) continue
       const impulse = approach * 0.95 + 140
-      if (approach > 260) sfx('bump')
+      if (approach > 260) {
+        sfx('bump')
+        a.hitAt = b.hitAt = t
+        addEffect(world, { kind: 'impact', x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, at: t, color: '#d2eb42' })
+      }
       a.vx -= nx * impulse
       a.vy -= ny * impulse
       b.vx += nx * impulse
@@ -240,10 +309,11 @@ function respawn(world: Sim, body: Body, t: number) {
     if (gap > best.gap) best = { x, y, gap }
   }
   Object.assign(body, { x: best.x, y: best.y, vx: 0, vy: 0, outAt: undefined, ghostUntil: t + SUMO.ghost })
+  addEffect(world, { kind: 'return', x: body.x, y: body.y, at: t, color: PLAYER_INK[body.color] })
   sfx('pop')
 }
 
-function paintUnder(world: Sim, body: Body) {
+function paintUnder(world: Sim, body: Body, t: number) {
   const cellW = W / PAINT.cols
   const cellH = H / PAINT.rows
   const reach = body.r + 6
@@ -253,7 +323,15 @@ function paintUnder(world: Sim, body: Body) {
   const toRow = Math.min(PAINT.rows - 1, Math.floor((body.y + reach) / cellH))
   for (let row = fromRow; row <= toRow; row++) {
     for (let col = fromCol; col <= toCol; col++) {
-      if (Math.hypot((col + 0.5) * cellW - body.x, (row + 0.5) * cellH - body.y) <= reach) world.grid[row * PAINT.cols + col] = body.index
+      const x = (col + 0.5) * cellW
+      const y = (row + 0.5) * cellH
+      const index = row * PAINT.cols + col
+      if (world.grid[index] === body.index || Math.hypot(x - body.x, y - body.y) > reach) continue
+      world.grid[index] = body.index
+      if (t - (body.paintAt ?? -Infinity) >= 115) {
+        body.paintAt = t
+        addEffect(world, { kind: 'paint', x, y, at: t, color: PLAYER_INK[body.color] })
+      }
     }
   }
 }
@@ -278,11 +356,59 @@ function legend(world: Sim) {
   const total = world.grid.length
   const rows = world.bodies.map((body) => {
     const stat = world.game === 'sumo'
-      ? `${body.kos} ${body.kos === 1 ? 'sacada' : 'sacadas'} · ${body.falls} ${body.falls === 1 ? 'caída' : 'caídas'}`
+      ? `${body.kos} ${body.kos === 1 ? gameText('sacada', 'knockout') : gameText('sacadas', 'knockouts')} · ${body.falls} ${body.falls === 1 ? gameText('caída', 'fall') : gameText('caídas', 'falls')}`
       : `${Math.round(100 * cells(world, body) / total)} %`
     return `<li>${avatar(body)}<span class="player-name">${escape(body.name)}</span><small>${stat}</small></li>`
   }).join('')
   if (world.legend.innerHTML !== rows) world.legend.innerHTML = rows
+  const event = document.getElementById('live-event')
+  if (event && world.event) {
+    const { fallen, pusher } = world.event
+    const message = pusher ? gameText(`${pusher} sacó a ${fallen}.`, `${pusher} knocked out ${fallen}.`) : gameText(`${fallen} cayó de la pista.`, `${fallen} fell off the platform.`)
+    if (event.textContent !== message) event.textContent = message
+  }
+}
+
+function addEffect(world: Sim, effect: Effect) {
+  if (world.effects.length >= 32) world.effects.shift()
+  world.effects.push(effect)
+}
+
+function drawEffects(context: CanvasRenderingContext2D, world: Sim, t: number, underPlayers: boolean) {
+  for (const effect of world.effects) {
+    if ((effect.kind === 'paint') !== underPlayers) continue
+    const age = Math.min(1, (t - effect.at) / 420)
+    const motion = reducedMotion.matches ? 0.4 : age
+    context.globalAlpha = 1 - age
+    context.strokeStyle = context.fillStyle = effect.color
+    context.lineWidth = 5
+    context.beginPath()
+    if (effect.kind === 'impact') {
+      for (let point = 0; point < 16; point++) {
+        const angle = point * Math.PI / 8
+        const radius = (point % 2 ? 13 : 39) * (0.8 + motion * 0.65)
+        context.lineTo(effect.x + Math.cos(angle) * radius, effect.y + Math.sin(angle) * radius)
+      }
+      context.closePath()
+      context.fill()
+      context.strokeStyle = '#563599'
+      context.stroke()
+    } else if (effect.kind === 'paint') {
+      for (let drop = 0; drop < 5; drop++) {
+        const angle = drop * Math.PI * 2 / 5 + effect.x
+        const distance = 12 + (15 + drop * 3) * motion
+        const x = effect.x + Math.cos(angle) * distance
+        const y = effect.y + Math.sin(angle) * distance
+        context.moveTo(x + 7, y)
+        context.arc(x, y, 7 - drop * 0.75, 0, 2 * Math.PI)
+      }
+      context.fill()
+    } else {
+      context.arc(effect.x, effect.y, 18 + motion * 76, 0, 2 * Math.PI)
+      context.stroke()
+    }
+  }
+  context.globalAlpha = 1
 }
 
 function draw(world: Sim, t: number) {
@@ -290,11 +416,18 @@ function draw(world: Sim, t: number) {
   if (!context) return
   context.clearRect(0, 0, W, H)
   if (world.game === 'sumo') {
-    context.fillStyle = '#e4d9fb'
+    context.fillStyle = '#a588d5'
     context.fillRect(0, 0, W, H)
+    context.fillStyle = '#61449a'
+    context.beginPath()
+    context.ellipse(SUMO.cx, SUMO.cy + 24, SUMO.radius + 1, SUMO.radius, 0, 0, Math.PI * 2)
+    context.fill()
     context.beginPath()
     context.arc(SUMO.cx, SUMO.cy, SUMO.radius, 0, Math.PI * 2)
-    context.fillStyle = '#ffffff'
+    const deck = context.createLinearGradient(0, SUMO.cy - SUMO.radius, 0, SUMO.cy + SUMO.radius)
+    deck.addColorStop(0, '#fff6ff')
+    deck.addColorStop(1, '#d9c3fc')
+    context.fillStyle = deck
     context.fill()
     context.lineWidth = 14
     context.strokeStyle = '#5529cf'
@@ -323,6 +456,8 @@ function draw(world: Sim, t: number) {
     for (let row = 1; row < PAINT.rows; row++) { context.beginPath(); context.moveTo(0, row * cellH); context.lineTo(W, row * cellH); context.stroke() }
   }
 
+  world.effects = world.effects.filter(({ at }) => t - at < 420)
+  drawEffects(context, world, t, true)
   const final = world.ended ? points(world) : undefined
   const best = final ? Math.max(...Object.values(final)) : 0
   const winners = final ? new Set(Object.keys(final).filter((id) => final[id] === best)) : undefined
@@ -332,23 +467,32 @@ function draw(world: Sim, t: number) {
     if (body.outAt !== undefined) {
       const fall = (t - body.outAt) / 600
       if (fall >= 1) continue
-      scale = 1 - fall * 0.8
+      if (!reducedMotion.matches) scale = 1 - fall * 0.8
       alpha = 1 - fall
     }
-    if (body.ghostUntil && t < body.ghostUntil) alpha = 0.45 + 0.35 * Math.abs(Math.sin(t / 90))
+    if (body.ghostUntil && t < body.ghostUntil) alpha = reducedMotion.matches ? 0.72 : 0.5 + 0.27 * Math.abs(Math.sin(t / 135))
     const mood: Mood = body.outAt !== undefined ? 'ko' : t < body.cheerUntil || winners?.has(body.id) ? 'happy' : 'idle'
     context.globalAlpha = alpha
-    drawGhost(context, body, scale, mood, t)
-    if (t - body.dashAt < 250) {
-      context.beginPath()
-      context.arc(body.x, body.y, body.r * scale + 14, 0, Math.PI * 2)
+    const dash = Math.max(0, 1 - (t - body.dashAt) / 260)
+    const speed = Math.hypot(body.vx, body.vy)
+    if (dash > 0 && speed > 1 && !reducedMotion.matches) {
+      const dx = body.vx / speed
+      const dy = body.vy / speed
+      context.lineCap = 'round'
       context.lineWidth = 5
       context.strokeStyle = PLAYER_INK[body.color]
+      context.beginPath()
+      for (const offset of [-16, 16]) {
+        context.moveTo(body.x - dx * body.r - dy * offset, body.y - dy * body.r + dx * offset)
+        context.lineTo(body.x - dx * (body.r + 120 * dash) - dy * offset, body.y - dy * (body.r + 120 * dash) + dx * offset)
+      }
       context.stroke()
     }
+    drawGhost(context, body, scale, mood, t, dash)
     if (body.outAt === undefined) nameTag(context, body)
     context.globalAlpha = 1
   }
+  drawEffects(context, world, t, false)
 
   context.textAlign = 'center'
   context.textBaseline = 'middle'
@@ -358,7 +502,7 @@ function draw(world: Sim, t: number) {
     context.font = '800 54px "Bricolage Grotesque Variable", sans-serif'
     context.fillText(world.ended ? '' : `${remaining}`, W - 80, 62)
   }
-  const overlay = t < LIVE_COUNTDOWN_MS ? String(Math.ceil((LIVE_COUNTDOWN_MS - t) / 1000)) : t < LIVE_COUNTDOWN_MS + 700 ? '¡Ya!' : world.ended ? '¡Tiempo!' : ''
+  const overlay = t < LIVE_COUNTDOWN_MS ? String(Math.ceil((LIVE_COUNTDOWN_MS - t) / 1000)) : t < LIVE_COUNTDOWN_MS + 700 ? gameText('¡Ya!', 'Go!') : world.ended ? gameText('¡Tiempo!', 'Time!') : ''
   if (overlay) {
     context.fillStyle = '#271947cc'
     context.beginPath()
@@ -371,7 +515,7 @@ function draw(world: Sim, t: number) {
 }
 
 /** Dibuja el fantasma flotando sobre su sombra. El cuerpo coincide con el círculo de la física. */
-function drawGhost(context: CanvasRenderingContext2D, body: Body, scale: number, mood: Mood, t: number) {
+function drawGhost(context: CanvasRenderingContext2D, body: Body, scale: number, mood: Mood, t: number, dash: number) {
   const r = body.r * scale
   context.fillStyle = 'rgba(39, 25, 71, .16)'
   context.beginPath()
@@ -387,10 +531,12 @@ function drawGhost(context: CanvasRenderingContext2D, body: Body, scale: number,
   }
   const width = (2.2 * body.r) / GHOST_BODY_SPAN
   const height = width * GHOST_ASPECT
-  const bob = Math.sin(t / 260 + body.index * 1.7) * body.r * 0.09
+  const bob = reducedMotion.matches ? 0 : Math.sin(t / 260 + body.index * 1.7) * body.r * 0.09
+  const impact = Math.max(0, 1 - (t - (body.hitAt ?? -Infinity)) / 155)
+  const stretch = reducedMotion.matches ? 0 : dash * 0.18 - impact * 0.24
   context.save()
   context.translate(body.x, body.y + bob)
-  context.scale(body.facing * scale, scale)
+  context.scale(body.facing * scale * (1 + stretch), scale * (1 - stretch))
   context.drawImage(image, -width / 2, -height * 0.59, width, height)
   context.restore()
 }
@@ -410,13 +556,17 @@ function nameTag(context: CanvasRenderingContext2D, body: Body) {
 
 // ——— Teléfono: joystick y botón ———
 let detachPad: (() => void) | undefined
+let resetPad: (() => void) | undefined
+let padRound = ''
+let buttonSequence = 0
 
-export function mountPad(pad: HTMLElement, send: (input: LiveInput) => boolean) {
+export function mountPad(pad: HTMLElement, roundId: string, send: (input: LiveInput) => boolean, paused: () => boolean) {
   detachPad?.()
+  if (padRound !== roundId) { padRound = roundId; buttonSequence = 0 }
   const stick = pad.querySelector<HTMLElement>('.stick')!
   const knob = pad.querySelector<HTMLElement>('.knob')!
   const button = pad.querySelector<HTMLButtonElement>('.live-button')!
-  const current = { x: 0, y: 0, b: 0 }
+  const current = { x: 0, y: 0, b: buttonSequence }
   const keys = new Set<string>()
   let pointer: number | null = null
   let sentAt = 0
@@ -442,7 +592,8 @@ export function mountPad(pad: HTMLElement, send: (input: LiveInput) => boolean) 
     setVector((event.clientX - rect.left - radius) / (radius * 0.8), (event.clientY - rect.top - radius) / (radius * 0.8))
   }
   const press = () => {
-    current.b = (current.b + 1) & 0xffff
+    buttonSequence = (buttonSequence + 1) & 0xffff
+    current.b = buttonSequence
     button.classList.add('is-pressed')
     setTimeout(() => button.classList.remove('is-pressed'), 140)
     navigator.vibrate?.(15)
@@ -454,11 +605,26 @@ export function mountPad(pad: HTMLElement, send: (input: LiveInput) => boolean) 
     setVector(x, y)
   }
 
-  const down = (event: PointerEvent) => { pointer = event.pointerId; stick.setPointerCapture(event.pointerId); fromPointer(event); flush() }
+  const reset = () => {
+    if (pointer !== null && stick.hasPointerCapture(pointer)) stick.releasePointerCapture(pointer)
+    pointer = null
+    keys.clear()
+    setVector(0, 0)
+    flush(true)
+  }
+  const down = (event: PointerEvent) => {
+    if (paused() || pointer !== null || event.button !== 0) return
+    pointer = event.pointerId
+    stick.setPointerCapture(event.pointerId)
+    fromPointer(event)
+    flush()
+  }
   const move = (event: PointerEvent) => { if (event.pointerId === pointer) { fromPointer(event); flush() } }
   const up = (event: PointerEvent) => { if (event.pointerId !== pointer) return; pointer = null; setVector(0, 0); flush(true) }
-  const buttonDown = (event: PointerEvent) => { event.preventDefault(); press() }
+  const buttonDown = (event: PointerEvent) => { if (event.button === 0 && !paused()) { event.preventDefault(); press() } }
+  const click = (event: MouseEvent) => { if (!event.detail && !paused()) press() }
   const keyDown = (event: KeyboardEvent) => {
+    if (paused() || (event.target instanceof Element && event.target.closest('button, a, input, textarea, select'))) return
     if (event.code === 'Space') { event.preventDefault(); if (!event.repeat) press(); return }
     if (/^(Arrow|Key[WASD])/.test(event.code)) { event.preventDefault(); keys.add(event.code); fromKeys(); flush() }
   }
@@ -469,16 +635,25 @@ export function mountPad(pad: HTMLElement, send: (input: LiveInput) => boolean) 
   stick.addEventListener('pointermove', move)
   stick.addEventListener('pointerup', up)
   stick.addEventListener('pointercancel', up)
+  stick.addEventListener('lostpointercapture', up)
   button.addEventListener('pointerdown', buttonDown)
+  button.addEventListener('click', click)
   window.addEventListener('keydown', keyDown)
   window.addEventListener('keyup', keyUp)
+  window.addEventListener('blur', reset)
+  resetPad = reset
   detachPad = () => {
+    reset()
     clearInterval(keepAlive)
     window.removeEventListener('keydown', keyDown)
     window.removeEventListener('keyup', keyUp)
+    window.removeEventListener('blur', reset)
+    resetPad = undefined
     detachPad = undefined
   }
 }
+
+export function suspendPad() { resetPad?.() }
 
 export function unmountPad() {
   detachPad?.()

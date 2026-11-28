@@ -1,0 +1,130 @@
+.player-fullscreen { display: inline-flex; align-items: center; justify-content: center; gap: .42rem; min-height: 44px; }
+.controller-round > .rotate-hint { display: none; }
+.controller-round .stick-zone { grid-area: stick; display: grid; justify-items: center; gap: .45rem; width: 100%; }
+.controller-round .stick-label { color: var(--purple-dark); font-weight: 800; line-height: 1.1; }
+.controller-round .live-pad { grid-template-areas: 'identity identity' 'stick action'; grid-template-columns: minmax(0, 1fr) minmax(0, .8fr); gap: .75rem; }
+.controller-round .live-hint { grid-area: identity; margin: 0; }
+.controller-round .live-button { grid-area: action; justify-self: center; align-content: center; }
+.controller-round .live-button, .controller-round .knob { box-shadow: 0 7px 12px #4b2c7842, inset 0 -5px 0 #0002; }
+.controller-round .live-button.is-pressed { box-shadow: 0 2px 3px #4b2c7836, inset 0 -2px 0 #0002; }
+.controller-round .stick {
+  background: radial-gradient(circle, #d9c9fa 0 33%, #bfabe9 34% 35%, #e2d5fa 36% 64%, #c8b2f0 65%);
+  border: 1px solid #b99de9;
+  box-shadow: inset 0 5px 16px #50328725;
+}
+.controller-round .knob { background: radial-gradient(circle at 40% 27%, #8b63fb, #5529cf 68%); }
+
+@media (pointer: coarse) and (orientation: portrait) {
+  .controller-round > .rotate-hint {
+    display: flex;
+    align-items: center;
+    gap: .45rem;
+    margin: -.25rem 0 1rem;
+    padding: .55rem .65rem;
+    border-radius: 9px;
+    background: #f1eaff;
+    color: var(--purple-dark);
+    font-size: .83rem;
+    font-weight: 730;
+  }
+}
+
+@media (orientation: landscape) {
+  body[data-view="jugar"] .wrap {
+    padding-inline: max(.9rem, env(safe-area-inset-left)) max(.9rem, env(safe-area-inset-right));
+  }
+  .controller-round { width: min(100%, 840px); }
+  .controller-round .button-row { width: min(100%, 420px); margin-inline: auto; }
+  .controller-round .choice-list,
+  .controller-round .order-list,
+  .controller-round .vote-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .controller-round .echo-pad { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .controller-round .echo-pad button { aspect-ratio: 1.45; padding: min(18%, 2rem); }
+  .count-entry { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); gap: 1rem; align-items: center; }
+  .count-entry .keypad { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .controller-round .drawings { grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); }
+  .controller-round .pad { display: grid; grid-template-columns: minmax(0, 1fr) minmax(9rem, .52fr); align-items: center; gap: 1rem; }
+  .controller-round .pad-controls { flex-wrap: wrap; margin-block: 0 .6rem; }
+  .controller-round .inks { flex: 1 0 100%; flex-wrap: wrap; }
+  .controller-round.panel-live .live-pad {
+    grid-template-areas: 'stick identity action';
+    grid-template-columns: minmax(0, 1fr) minmax(8rem, .85fr) minmax(0, 1fr);
+    gap: clamp(.6rem, 3vw, 2rem);
+  }
+  .controller-round.panel-live .live-hint { flex-direction: column; text-align: center; }
+  .controller-round.panel-live .live-hint .avatar { width: clamp(3.25rem, 12dvh, 5.75rem); height: auto; aspect-ratio: 1; }
+  .controller-round.panel-live .live-hint span:last-child { max-width: 23ch; }
+}
+
+@media (orientation: landscape) and (max-height: 600px) {
+  body[data-view="jugar"] .wrap { width: min(100%, 920px); }
+  body[data-view="jugar"] #topbar { gap: .5rem; min-height: 46px; padding-top: env(safe-area-inset-top); }
+  body[data-view="jugar"] .brand { font-size: 1.2rem; }
+  body[data-view="jugar"] .brand-mark { width: 26px; height: 26px; border-radius: 7px; margin-right: .4rem; }
+  body[data-view="jugar"] .brand-mark svg { width: 17px; height: auto; }
+  .player-tools .room-chip { padding: .33rem .45rem; }
+  #contenido:has(.controller-round) { padding-bottom: max(.5rem, env(safe-area-inset-bottom)); }
+  .controller-round {
+    --panel-space: clamp(.65rem, 1.8dvh, 1rem);
+    min-height: calc(100dvh - 3.55rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    width: 100%;
+    margin: 0 auto;
+    padding: var(--panel-space) clamp(.8rem, 3vw, 1.65rem);
+  }
+  .controller-round .stage-header { gap: .45rem; margin-bottom: .65rem; font-size: .87rem; }
+  .controller-round .stage-header > span:first-child { padding-block: .25rem; }
+  .controller-round .timer { padding: .3rem .55rem; }
+  .controller-round h1 { font-size: clamp(1.5rem, 5.75dvh, 2.25rem); line-height: 1.06; }
+  .controller-round h1.question { font-size: clamp(1.2rem, 5.2dvh, 1.85rem); }
+  .controller-round > p { margin: .38rem 0 .6rem; }
+  .controller-round .choice-list { margin-top: .6rem; }
+  .controller-round .choice-list button, .controller-round .order-list button, .controller-round .keypad button { min-height: 44px; }
+  .controller-round .choice-list button, .controller-round .order-list button { padding-block: .42rem; }
+  .controller-round.game-spy .vote-list { grid-template-columns: repeat(auto-fit, minmax(min(100%, 148px), 1fr)); }
+  .controller-round .question-art { width: 2.65rem; }
+  .controller-round .letter { width: 1.65rem; height: 1.65rem; }
+  .controller-round .button-row { margin-top: .5rem; }
+  .controller-round .button-row .btn { min-height: 44px; }
+  .controller-round:is(.game-quiz, .game-majority).panel-play:has(.choice-list) { display: grid; grid-template-rows: auto auto 1fr; }
+  .controller-round:is(.game-quiz, .game-majority) .choice-list { align-content: center; }
+  .controller-round:is(.game-quiz, .game-majority) .choice-list button { min-height: clamp(44px, 15dvh, 76px); }
+  .controller-round .digits { font-size: 2.8rem; margin-block: .5rem 0; }
+  .controller-round .echo-dots { margin-top: .5rem; }
+  .controller-round .echo-pad { margin-block: .55rem 0; }
+  .controller-round .echo-pad button { padding: min(17%, 1rem); max-height: 24dvh; }
+  .controller-round .big-figure { width: min(15dvh, 80px); }
+  .controller-round .pad { margin-top: .45rem; }
+  .controller-round .pad #pad { width: min(100%, 52dvh * 1.6); }
+  .controller-round .pad-tools .btn { width: 100%; }
+  .controller-round.panel-live { display: grid; grid-template-rows: auto 1fr; background: radial-gradient(ellipse at 50% 68%, #f9f5ff 0%, #ede2ff 72%); }
+  .controller-round.panel-live .stick { width: clamp(6.9rem, 49dvh, 13rem); max-width: 100%; }
+  .controller-round.panel-live .live-button { width: clamp(6.4rem, 41dvh, 11rem); max-width: 100%; font-size: clamp(.92rem, 4dvh, 1.3rem); }
+  .controller-round.panel-live .live-button svg { width: min(9dvh, 2.8rem); height: auto; }
+  .controller-round.panel-live .live-hint { font-size: clamp(.82rem, 3.6dvh, 1rem); }
+  .controller-round:is(.game-clock, .game-trap):has(.press-button, .tap-button) {
+    display: grid;
+    align-content: center;
+    grid-template-columns: minmax(0, 1fr) minmax(0, .75fr);
+    column-gap: 1.25rem;
+  }
+  .controller-round:is(.game-clock, .game-trap) .stage-header { grid-column: 1 / -1; }
+  .controller-round:is(.game-clock, .game-trap) > :is(h1, p:not(.rotate-hint)) { grid-column: 1; }
+  .controller-round :is(.press-button, .tap-button) {
+    grid-area: 2 / 2 / span 3;
+    align-self: center;
+    justify-self: center;
+    width: min(100%, max(6.5rem, 43dvh));
+    min-height: min(112px, 35dvh);
+    margin: 0;
+    font-size: clamp(1rem, 5dvh, 1.65rem);
+  }
+  .controller-round.game-turbo:is(.panel-show, .panel-play) { display: grid; grid-template-columns: 1fr minmax(5.5rem, .6fr) 1fr; grid-template-rows: auto auto 1fr; column-gap: .65rem; }
+  .controller-round.game-turbo:is(.panel-show, .panel-play) > :is(.stage-header, h1, p) { grid-column: 1 / -1; }
+  .controller-round.game-turbo > :is(h1, p) { text-align: center; }
+  .controller-round .turbo-pad { display: contents; }
+  .controller-round .turbo-pad button { grid-row: 3; min-height: max(76px, 30dvh); }
+  .controller-round .turbo-pad button:first-child { grid-column: 1; }
+  .controller-round .turbo-pad button:last-child { grid-column: 3; }
+  .controller-round .turbo-count { grid-area: 3 / 2; align-self: center; font-size: clamp(2.7rem, 15dvh, 5rem); margin: 0; }
+  .controller-round.game-turbo.panel-show .turbo-pad button { grid-row: 4; }
+}

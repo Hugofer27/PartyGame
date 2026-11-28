@@ -2,14 +2,18 @@ import '@fontsource-variable/bricolage-grotesque'
 import '@fontsource-variable/dm-sans'
 import './styles.css'
 import './games.css'
+import './controller.css'
+import './previews.ts'
 import QRCode from 'qrcode'
-import { EXTRAS, HATS, ROOM_CODE, gameMode, type Action, type Phase, type Playlist, type Role, type Session, type Snapshot } from '../shared/protocol.ts'
+import { EXTRAS, HATS, ROOM_CODE, gameMode, type Action, type BotLevel, type Game, type Phase, type Playlist, type Role, type Session, type Snapshot } from '../shared/protocol.ts'
 import { connect, enterRoom } from './connection.ts'
 import { bindPad, paint, type Draft } from './drawing.ts'
 import { handlePress, handleUi, patchHost, playerFrame, tick } from './games.ts'
-import { mountHost, mountPad, onInput, stopLive, unmountPad } from './live.ts'
+import { mountHost, mountPad, onInput, stopLive, suspendPad, syncLivePause, unmountPad } from './live.ts'
 import { music, onSoundChange, setSound, sfx, soundState, unlock, type Effect, type Track } from './sound.ts'
 import { home, icon, joinForm, roomView, topbar, waiting } from './view.ts'
+import { changeLanguage, fraction, t } from './i18n.ts'
+import { noticeCopy } from './english.ts'
 
 declare const __JUEGOPARTY_LAN_HOST__: string
 
@@ -17,6 +21,7 @@ const root = document.querySelector<HTMLElement>('#contenido')!
 const header = document.querySelector<HTMLElement>('#topbar')!
 const network = document.querySelector<HTMLElement>('#connection')!
 const notice = document.querySelector<HTMLElement>('#notice')!
+const pauseStatus = document.querySelector<HTMLElement>('#pause-status')!
 let state: Snapshot | null = null
 let live: ReturnType<typeof connect> | undefined
 let currentRoute = ''
@@ -59,20 +64,23 @@ function remember(session: Session) {
 
 function showNotice(message: string) {
   clearTimeout(feedbackTimer)
-  notice.textContent = message
+  notice.dataset.message = message
+  notice.textContent = noticeCopy(message)
   notice.hidden = false
   feedbackTimer = setTimeout(() => { notice.hidden = true }, 6500)
 }
 
 function reconnectStatus(status: 'connecting' | 'live' | 'retrying') {
   network.hidden = status === 'live'
-  network.textContent = status === 'retrying' ? 'Se perdió la conexión. Intentando volver a la sala…' : 'Conectando…'
+  network.dataset.status = status
+  network.textContent = status === 'retrying' ? t('Se perdió la conexión. Intentando volver a la sala…', 'Connection lost. Rejoining the room…') : t('Conectando…', 'Connecting…')
   root.classList.toggle('reconnecting', status !== 'live')
 }
 
 function navigate() {
   const path = location.hash.slice(1) || 'inicio'
   if (path === currentRoute) return
+  if (currentRoute.startsWith('jugar/') && document.fullscreenElement) void document.exitFullscreen().catch(() => {})
   currentRoute = path
   music(null)
   live?.close()
@@ -81,6 +89,8 @@ function navigate() {
   lastFrame = ''
   delete root.dataset.session
   delete root.dataset.phase
+  root.inert = false
+  pauseStatus.hidden = true
   draft = undefined
   pad = undefined
   draftKey = ''
@@ -122,7 +132,8 @@ function navigate() {
         return
       }
       clockOffset = message.serverTime - Date.now()
-      if (message.you.role === 'host') soundCues(state, message)
+      const previous = state
+      if (message.you.role === 'host') soundCues(previous, message)
       state = message
       if (draftKey && (message.phase !== 'draw' || message.you.submitted || `${message.code}:${message.round?.id}:${message.you.id}` !== draftKey)) {
         write(`dibujo:${draftKey}`)
@@ -131,6 +142,7 @@ function navigate() {
         pad = undefined
       }
       renderRoom(message)
+      roomFeedback(previous, message)
     }, reconnectStatus)
     return
   }
@@ -145,28 +157,51 @@ function frameKey(snapshot: Snapshot) {
   const step = snapshot.phase === 'show' || snapshot.phase === 'play' || snapshot.phase === 'reveal'
   if (snapshot.phase === 'live') return `live:${snapshot.round?.id}:${snapshot.you.role}`
   if (snapshot.you.role === 'player' && step) return playerFrame(snapshot)
-  if (snapshot.you.role === 'host' && snapshot.phase === 'play' && snapshot.round?.data?.kind === 'turbo') return `turbo-host:${snapshot.round.id}`
+  if (snapshot.you.role === 'host' && snapshot.phase === 'play') return `play-host:${snapshot.round!.id}:${snapshot.round!.step}`
   if (snapshot.you.role === 'player' && snapshot.phase === 'draw') return `draw:${snapshot.round?.id}:${snapshot.you.submitted}`
   if (snapshot.you.role === 'player' && snapshot.phase === 'trap') return `trap:${snapshot.round?.id}:${snapshot.round?.cue?.id}:${snapshot.you.tapped}`
   if (snapshot.you.role === 'host' && snapshot.phase === 'trap') return `trap-host:${snapshot.round?.id}:${snapshot.round?.cue?.id}`
   if (snapshot.you.role === 'player' && snapshot.phase === 'vote') return `vote:${snapshot.round?.id}:${snapshot.you.voted}`
+  if (snapshot.you.role === 'host' && (snapshot.phase === 'draw' || snapshot.phase === 'vote')) return `${snapshot.phase}-host:${snapshot.round!.id}`
   return JSON.stringify(rest)
 }
 
 function renderRoom(snapshot: Snapshot) {
+  const paused = snapshot.round?.pausedAt !== undefined
+  const blocked = paused && snapshot.you.role === 'player'
+  if (blocked && !root.inert) suspendPad()
+  root.inert = blocked
+  pauseStatus.hidden = !paused
+  pauseStatus.textContent = paused
+    ? snapshot.you.role === 'host' ? t('Partida en pausa', 'Game paused') : t('Partida en pausa. La tele puede reanudarla.', 'Game paused. The TV can resume it.')
+    : ''
+  paintPauseButton(snapshot)
+  if (snapshot.phase === 'live') syncLivePause(snapshot)
   const frame = frameKey(snapshot)
   if (frame === lastFrame) {
-    if (snapshot.you.role === 'host') patchHost(root, snapshot)
+    if (snapshot.you.role === 'host') {
+      patchHost(root, snapshot)
+      const progress = root.querySelector<HTMLElement>('[data-progress]')
+      const round = snapshot.round
+      if (progress && round) {
+        const text = snapshot.phase === 'draw' ? fraction(round.drawingCount ?? 0, snapshot.players.length)
+          : snapshot.phase === 'vote' ? `${fraction(round.voteCount ?? 0, round.eligible ?? 0)} ${t('votos', 'votes')}` : fraction(round.answered ?? 0, round.expected ?? 0)
+        if (progress.textContent !== text) progress.textContent = text
+      }
+    }
     updateClock()
     return
   }
   const phaseChanged = root.dataset.phase !== snapshot.phase
   const previous = root.querySelector<HTMLElement>(':focus')
-  const replacement = previous?.dataset.action && `[data-action="${previous.dataset.action}"]${previous.dataset.id ? `[data-id="${previous.dataset.id}"]` : ''}`
+  const focusKind = previous?.dataset.action ? 'action' : previous?.dataset.ui ? 'ui' : undefined
+  const replacement = focusKind && `[data-${focusKind}="${previous!.dataset[focusKind]}"]${previous!.dataset.id ? `[data-id="${previous!.dataset.id}"]` : ''}`
   if (root.dataset.session !== currentRoute) {
     header.innerHTML = topbar(snapshot, false)
     root.dataset.session = currentRoute
     paintSoundButton()
+    paintFullscreenButton()
+    paintPauseButton(snapshot)
   }
   root.dataset.phase = snapshot.phase
   const invite = snapshot.you.role === 'host' && snapshot.phase === 'lobby' ? inviteUrl(snapshot.code) : null
@@ -197,6 +232,36 @@ function renderRoom(snapshot: Snapshot) {
   updateClock()
 }
 
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
+let progressMotion: Animation | undefined
+
+function roomFeedback(previous: Snapshot | null, next: Snapshot) {
+  const changedBeat = !previous || previous.code !== next.code || previous.phase !== next.phase
+    || previous.round?.id !== next.round?.id || previous.round?.step !== next.round?.step
+    || previous.round?.cue?.id !== next.round?.cue?.id
+  const recorded = next.you.role === 'player' && (
+    (next.phase === 'draw' && next.you.submitted && !previous?.you.submitted)
+    || (next.phase === 'vote' && next.you.voted && !previous?.you.voted)
+    || (next.phase === 'trap' && next.you.tapped && !previous?.you.tapped)
+    || (next.phase === 'play' && next.you.answered && !previous?.you.answered)
+  )
+  if (changedBeat || recorded) root.firstElementChild?.setAttribute('data-beat', '')
+  if (changedBeat || !previous || next.you.role !== 'host' || reducedMotion.matches) return
+  if (progress(next) > progress(previous)) {
+    progressMotion?.cancel()
+    progressMotion = root.querySelector('[data-progress]')?.animate(
+      [{ scale: 1.15, backgroundColor: '#e5fa73' }, { scale: 1, backgroundColor: 'transparent' }],
+      { duration: 330, easing: 'cubic-bezier(.16, 1, .3, 1)' },
+    )
+  }
+  if (next.phase === 'lobby') {
+    for (const player of next.players) {
+      const before = previous.players.find(({ id }) => id === player.id)
+      if (!before || (player.ready && !before.ready)) document.getElementById(`roster-${player.id}`)?.setAttribute('data-arrival', '')
+    }
+  }
+}
+
 function inviteUrl(code: string) {
   const link = new URL(`#entrar/${code}`, location.href)
   if (/(^|\.)localhost$/i.test(link.hostname) || /^(127\.|0\.0\.0\.0$|\[::1\]$)/.test(link.hostname)) {
@@ -212,11 +277,11 @@ function showQR(container: Element, link: string) {
   qrCache.get(link)!.then((src) => {
     if (!container.isConnected) return
     const img = new Image()
-    img.alt = 'Escanea este QR para abrir la sala'
+    img.alt = t('Escanea este QR para abrir la sala', 'Scan this QR code to open the room')
     img.width = img.height = 440
     img.src = src
     container.append(img)
-  }).catch(() => { container.textContent = 'También puedes entrar con el código.' })
+  }).catch(() => { container.textContent = t('También puedes entrar con el código.', 'You can also join with the room code.') })
 }
 
 function updatePad() {
@@ -231,12 +296,12 @@ function updateClock() {
   const clock = root.querySelector<HTMLElement>('[data-clock]')
   const end = state?.round?.endsAt
   if (!clock || !end) return
-  const seconds = Math.max(0, Math.ceil((end - Date.now() - clockOffset) / 1000))
+  const seconds = Math.max(0, Math.ceil((end - (state?.round?.pausedAt ?? Date.now() + clockOffset)) / 1000))
   const text = `${seconds} s`
   if (clock.textContent !== text) clock.textContent = text
   clock.classList.toggle('urgent', seconds <= 5 && ['draw', 'clues', 'vote', 'play'].includes(state!.phase))
   const tick = `${state!.round!.id}:${state!.phase}:${state!.round!.step ?? ''}:${seconds}`
-  if (state!.you.role === 'host' && seconds > 0 && seconds <= 3 && tick !== lastTick && ['intro', 'draw', 'clues', 'vote', 'play'].includes(state!.phase)) {
+  if (state!.round?.pausedAt === undefined && state!.you.role === 'host' && seconds > 0 && seconds <= 3 && tick !== lastTick && ['intro', 'draw', 'clues', 'vote', 'play'].includes(state!.phase)) {
     lastTick = tick
     sfx('tick')
   }
@@ -260,7 +325,7 @@ const progress = (snapshot: Snapshot) => (snapshot.round?.answered ?? 0) + (snap
 
 /** Elige la música y los efectos comparando el estado anterior de la sala con el nuevo. */
 function soundCues(previous: Snapshot | null, next: Snapshot) {
-  music(trackFor(next))
+  music(next.round?.pausedAt === undefined ? trackFor(next) : null)
   if (!previous || previous.code !== next.code) return
   if (previous.phase !== next.phase || previous.round?.id !== next.round?.id || previous.round?.step !== next.round?.step) {
     const cue = PHASE_CUES[next.phase]
@@ -285,12 +350,57 @@ function paintSoundButton() {
   const button = header.querySelector<HTMLButtonElement>('[data-ui="sound"]')
   if (!button) return
   const status = soundState()
-  const label = status === 'off' ? 'Sin sonido' : status === 'locked' ? 'Activar sonido' : 'Sonido'
+  const label = status === 'off' ? t('Sin sonido', 'Muted') : status === 'locked' ? t('Activar sonido', 'Enable sound') : t('Sonido', 'Sound')
   button.setAttribute('aria-pressed', String(status === 'on'))
-  button.setAttribute('aria-label', status === 'on' ? 'Sonido activado. Tocar para silenciar.' : label)
+  button.setAttribute('aria-label', status === 'on' ? t('Sonido activado. Tocar para silenciar.', 'Sound on. Tap to mute.') : label)
   button.innerHTML = `${icon(status === 'off' ? 'mute' : 'sound')} <span>${label}</span>`
 }
 onSoundChange(paintSoundButton)
+
+function paintFullscreenButton() {
+  const button = header.querySelector<HTMLButtonElement>('[data-ui="fullscreen"]')
+  if (!button) return
+  const active = Boolean(document.fullscreenElement)
+  const label = active ? t('Salir de pantalla completa', 'Exit fullscreen') : t('Pantalla completa', 'Fullscreen')
+  button.setAttribute('aria-label', label)
+  button.innerHTML = `${icon(active ? 'exitFull' : 'full')} <span>${label}</span>`
+}
+document.addEventListener('fullscreenchange', paintFullscreenButton)
+
+function paintPauseButton(snapshot: Snapshot) {
+  const button = header.querySelector<HTMLButtonElement>('[data-action="pause"]')
+  if (!button) return
+  const paused = snapshot.round?.pausedAt !== undefined
+  button.hidden = !snapshot.round
+  const label = paused ? t('Reanudar', 'Resume') : t('Pausa', 'Pause')
+  button.setAttribute('aria-label', label)
+  button.innerHTML = `${icon(paused ? 'play' : 'pause')} <span>${label}</span>`
+}
+
+async function toggleFullscreen() {
+  const player = document.body.dataset.view === 'jugar'
+  const touch = matchMedia('(pointer: coarse)').matches
+  const route = currentRoute
+  try {
+    if (document.fullscreenElement) {
+      await document.exitFullscreen()
+      return
+    }
+    await document.documentElement.requestFullscreen({ navigationUI: 'hide' })
+  } catch {
+    showNotice(player && touch ? 'La pantalla completa no está disponible aquí. Gira el teléfono para jugar en horizontal.' : 'Puedes usar el modo de pantalla completa de tu navegador.')
+    return
+  }
+  if (!player) return
+  if (route !== currentRoute) {
+    if (document.fullscreenElement) await document.exitFullscreen().catch(() => {})
+    return
+  }
+  if (touch) {
+    const orientation = screen.orientation as ScreenOrientation & { lock?: (mode: 'landscape') => Promise<void> }
+    await orientation?.lock?.('landscape').catch(() => {})
+  }
+}
 
 /** El audio solo arranca tras un gesto: la tele lo habilita con su primer toque o tecla. */
 for (const type of ['pointerdown', 'keydown'] as const) {
@@ -325,7 +435,20 @@ function sendAction(button: HTMLButtonElement) {
   let action: Action
   switch (type) {
     case 'start': case 'again': case 'lobby': action = { type }; break
+    case 'pause': action = { type, roundId, paused: state.round?.pausedAt === undefined }; break
     case 'playlist': action = { type, playlist: playerId as Playlist }; break
+    case 'selection': {
+      const game = playerId as Game
+      const selected = state.playlist === 'custom' ? state.selection ?? [] : state.playlist === 'party' ? [] : [state.playlist]
+      action = { type, games: selected.includes(game) ? selected.filter((id) => id !== game) : [...selected, game] }
+      break
+    }
+    case 'bots': {
+      const form = button.closest('.bot-settings')!
+      action = { type, count: Number(form.querySelector<HTMLSelectElement>('[data-bot-count]')!.value),
+        difficulty: form.querySelector<HTMLSelectElement>('[data-bot-level]')!.value as BotLevel }
+      break
+    }
     case 'ready': action = { type, ready: !state.players.find(({ id }) => id === state!.you.id)?.ready }; break
     case 'remove': action = { type, playerId }; break
     case 'look': {
@@ -374,18 +497,18 @@ function mountLive(snapshot: Snapshot) {
   const canvas = root.querySelector<HTMLCanvasElement>('#live-canvas')
   if (canvas) mountHost(canvas, snapshot, clockOffset, (points) => Boolean(live?.send({ type: 'liveResult', roundId, points })))
   const control = root.querySelector<HTMLElement>('#live-pad')
-  if (control) mountPad(control, (input) => Boolean(live?.send(input)))
+  if (control) mountPad(control, roundId, (input) => Boolean(live?.send(input)), () => state?.round?.pausedAt !== undefined)
 }
 
 document.addEventListener('pointerdown', (event) => {
   const target = (event.target as Element).closest<HTMLButtonElement>('[data-press]')
-  if (!target || target.disabled || !state) return
+  if (!target || target.disabled || !state || state.round?.pausedAt !== undefined) return
   event.preventDefault()
   handlePress(target.dataset.press!, target.dataset.id, state, submitAnswer, Date.now() + clockOffset, root)
 })
 
 document.addEventListener('keydown', (event) => {
-  if (!state || state.you.role !== 'player' || state.phase !== 'play' || event.repeat) return
+  if (!state || state.you.role !== 'player' || state.phase !== 'play' || state.round?.pausedAt !== undefined || event.repeat) return
   const kind = state.round?.data?.kind
   const now = Date.now() + clockOffset
   if (kind === 'turbo' && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
@@ -393,6 +516,7 @@ document.addEventListener('keydown', (event) => {
     handlePress('turbo', event.key === 'ArrowLeft' ? '0' : '1', state, submitAnswer, now, root)
   }
   if (kind === 'clock' && (event.code === 'Space' || event.key === 'Enter') && root.querySelector('[data-press="clock"]')) {
+    if (event.target instanceof Element && event.target.closest('button:not([data-press]), a, input, textarea, select')) return
     event.preventDefault()
     handlePress('clock', undefined, state, submitAnswer, now, root)
   }
@@ -424,6 +548,34 @@ document.addEventListener('click', (event) => {
   if (target.classList.contains('skip-link')) { event.preventDefault(); root.focus(); return }
   if (target instanceof HTMLButtonElement && target.dataset.action) { sendAction(target); return }
   switch (target.dataset.ui) {
+    case 'language': {
+      const form = root.querySelector<HTMLFormElement>('#join-form')
+      const fields = form ? new FormData(form) : undefined
+      const definition = root.querySelector<HTMLTextAreaElement>('#bluff-text')?.value
+      changeLanguage()
+      document.title = t('JuegoParty · Minijuegos para amigos', 'JuegoParty · Minigames for friends')
+      document.querySelector('.skip-link')!.textContent = t('Saltar al contenido', 'Skip to content')
+      reconnectStatus((network.dataset.status as 'connecting' | 'live' | 'retrying') ?? 'live')
+      if (!notice.hidden && notice.dataset.message) notice.textContent = noticeCopy(notice.dataset.message)
+      header.innerHTML = topbar(state, document.body.dataset.view === 'inicio')
+      paintSoundButton()
+      paintFullscreenButton()
+      if (state) {
+        lastFrame = ''
+        renderRoom(state)
+      } else if (form && fields) {
+        root.innerHTML = joinForm(String(fields.get('code') ?? ''))
+        root.querySelector<HTMLInputElement>('#nickname')!.value = String(fields.get('name') ?? '')
+      } else {
+        root.innerHTML = document.body.dataset.view === 'inicio' ? home() : waiting()
+      }
+      if (definition !== undefined) {
+        const textarea = root.querySelector<HTMLTextAreaElement>('#bluff-text')
+        if (textarea) textarea.value = definition
+      }
+      document.querySelector<HTMLElement>('[data-ui="language"]')?.focus()
+      break
+    }
     case 'create': void openRoom(target as HTMLButtonElement); break
     case 'help': document.getElementById('como')?.focus(); break
     case 'copy': if (state) void copyInvite(state.code); break
@@ -433,12 +585,7 @@ document.addEventListener('click', (event) => {
       soundWasLocked = false
       paintSoundButton()
       break
-    case 'fullscreen': {
-      const task = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.()
-      if (task) task.catch(() => showNotice('Puedes usar el modo de pantalla completa de tu navegador.'))
-      else showNotice('Puedes usar el modo de pantalla completa de tu navegador.')
-      break
-    }
+    case 'fullscreen': void toggleFullscreen(); break
     case 'ink': if (draft) { draft.color = Number(target.dataset.id); updatePad() }; break
     case 'undo': pad?.undo(); break
     case 'clear': pad?.clear(); break
@@ -467,6 +614,8 @@ document.addEventListener('submit', (event) => {
 window.addEventListener('hashchange', navigate)
 window.setInterval(() => {
   updateClock()
-  tick(state, root, (value) => sendAnswer(value), Date.now() + clockOffset)
+  tick(state, root, (value) => sendAnswer(value), state?.round?.pausedAt ?? Date.now() + clockOffset)
 }, 100)
+document.title = t('JuegoParty · Minijuegos para amigos', 'JuegoParty · Minigames for friends')
+document.querySelector('.skip-link')!.textContent = t('Saltar al contenido', 'Skip to content')
 navigate()

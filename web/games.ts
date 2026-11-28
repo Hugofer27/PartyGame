@@ -1,5 +1,7 @@
 import { ECHO_BEAT_MS, ECHO_LEAD_MS, type Figure, type PlayerView, type Snapshot, type StepData } from '../shared/protocol.ts'
 import { FIGURE_INK, PALETTE, SHAPE_NAMES, avatar, escape, icon, shape } from './ui.ts'
+import { fraction, language, t } from './i18n.ts'
+import { roomCopy } from './english-content.ts'
 
 type Kind = StepData['kind']
 type Data<K extends Kind> = Extract<StepData, { kind: K }>
@@ -8,9 +10,14 @@ type Submit = (value: unknown) => boolean
 const LETTERS = ['A', 'B', 'C', 'D']
 const COUNT_TELL = ['Cuenta los círculos', 'Cuenta los triángulos', 'Cuenta los cuadrados', 'Cuenta las estrellas']
 const COUNT_ASK = ['¿Cuántos círculos había?', '¿Cuántos triángulos había?', '¿Cuántos cuadrados había?', '¿Cuántas estrellas había?']
+const ENGLISH_SHAPES = ['circles', 'triangles', 'squares', 'stars']
+const shapeName = (kind: number) => t(SHAPE_NAMES[kind], ['Circle', 'Triangle', 'Square', 'Star'][kind])
+const tellCount = (kind: number) => t(COUNT_TELL[kind], `Count the ${ENGLISH_SHAPES[kind]}`)
+const askCount = (kind: number) => t(COUNT_ASK[kind], `How many ${ENGLISH_SHAPES[kind]} were there?`)
 /** Color neutro para la figura que se pide: cuentan todas, sin importar su color. */
 const TARGET_INK = '#271947'
 const UNITS: Partial<Record<Kind, string>> = { clock: 'Intento', count: 'Vistazo', quiz: 'Pregunta', majority: 'Pregunta', echo: 'Nivel', order: 'Lista' }
+const ENGLISH_UNITS: Partial<Record<Kind, string>> = { clock: 'Attempt', count: 'Glance', quiz: 'Question', majority: 'Question', echo: 'Level', order: 'List' }
 
 // ——— Estado local del teléfono para el paso actual ———
 type Local = { key: string; digits: string; seq: number[]; order: number[]; taps: number; last: number; sent: number; lastSend: number; pressed: boolean }
@@ -28,13 +35,15 @@ function localFor(state: Snapshot) {
 const find = (state: Snapshot, id: string) => state.players.find((player) => player.id === id)
 const label = (state: Snapshot) => {
   const round = state.round!
-  const unit = UNITS[round.data!.kind]
-  return unit && round.steps! > 1 ? `${unit} ${round.step! + 1} de ${round.steps}` : ''
+  const unit = (language() === 'es' ? UNITS : ENGLISH_UNITS)[round.data!.kind]
+  return unit && round.steps! > 1 ? `${unit} ${fraction(round.step! + 1, round.steps!)}` : ''
 }
 const eyebrow = (text: string) => text ? `<p class="eyebrow">${text}</p>` : ''
 const center = (body: string, extra = '') => `<div class="stage-center ${extra}">${body}</div>`
-const answered = (state: Snapshot, noun = 'respondieron') => `<p class="answered">${icon('people')} <strong>${state.round!.answered ?? 0} de ${state.round!.expected ?? 0}</strong> ${noun}</p>`
+const answered = (state: Snapshot, noun = t('respondieron', 'answered')) => `<p class="answered round-progress">${icon('people')} <strong data-progress>${fraction(state.round!.answered ?? 0, state.round!.expected ?? 0)}</strong> ${noun}</p>`
 const mine = (state: Snapshot) => state.round?.stepPoints?.[state.you.id!] ?? 0
+const copy = (text: string) => escape(roomCopy(text))
+const noAnswer = () => t('No respondió', 'No answer')
 const avatars = (state: Snapshot, ids: string[]) => ids.length ? `<span class="pickers">${ids.map((id) => find(state, id)).filter(Boolean).map((player) => avatar(player!)).join('')}</span>` : ''
 
 function scoreCards(state: Snapshot, detail?: (player: PlayerView) => string) {
@@ -43,30 +52,44 @@ function scoreCards(state: Snapshot, detail?: (player: PlayerView) => string) {
   return `<ol class="score-cards">${ranked.map((player) => `<li>${avatar(player)}<span class="player-name">${escape(player.name)}${detail ? `<small>${detail(player)}</small>` : ''}</span><strong class="score-delta">+${points[player.id] ?? 0}</strong></li>`).join('')}</ol>`
 }
 
-function sent(title: string, detail = 'Mira la tele.') {
+function sent(title: string, detail = t('Mira la tele.', 'Watch the TV.')) {
   return `<div class="sent"><span class="game-icon draw feature-icon">${icon('check')}</span><h1>${title}</h1><p>${detail}</p></div>`
 }
 
 function revealCard(state: Snapshot, headline: string, detail = '') {
-  return `<div class="reveal-card">${eyebrow(label(state))}<h1>${headline}</h1><strong class="points-big">+${mine(state)}<small> pts</small></strong>${detail ? `<p>${detail}</p>` : ''}</div>`
+  const points = mine(state)
+  return `<div class="reveal-card">${eyebrow(label(state))}<h1>${headline}</h1><strong class="points-big${points > 0 ? ' earned' : ''}">+${points}<small> pts</small></strong>${detail ? `<div class="reveal-detail">${detail}</div>` : ''}</div>`
 }
 
 function field(figures: Figure[], highlight?: number) {
   return `<div class="figure-field">${figures.map(([x, y, kind, color]) => `<span class="fig ${highlight === undefined ? '' : kind === highlight ? 'is-target' : 'is-dim'}" style="left:${x / 10}%;top:${y / 10}%">${shape(kind, FIGURE_INK[color])}</span>`).join('')}</div>`
 }
 
-function optionGrid(options: string[], decorate?: (index: number) => { className?: string; after?: string }) {
+function questionHeading(question: string, kind: 'quiz' | 'majority' | 'order', step: string) {
+  return `<div class="question-heading"><span class="question-art game-icon ${kind}" aria-hidden="true">${icon(kind)}<i></i><i></i></span><div>${eyebrow(step)}<h1 class="question">${copy(question)}</h1></div></div>`
+}
+
+function optionMark(index: number) {
+  return `<span class="option-mark option-mark-${index}"><span>${LETTERS[index]}</span>${shape(index, 'currentColor')}</span>`
+}
+
+function optionGrid(options: string[], decorate?: (index: number) => { className: string; tally?: number; share?: number; after: string }) {
   return `<ol class="option-grid">${options.map((option, index) => {
-    const extra = decorate?.(index) ?? {}
-    return `<li class="option ${extra.className ?? ''}"><span class="letter">${LETTERS[index]}</span><span class="option-text">${escape(option)}</span>${extra.after ?? ''}</li>`
+    const extra = decorate?.(index)
+    return `<li class="option ${extra?.className ?? ''}">
+      ${optionMark(index)}<span class="option-text">${copy(option)}</span>
+      ${extra?.className === 'is-correct' ? `<span class="reveal-mark">${icon('check')}<span class="sr-only">${extra.tally === undefined ? t('Respuesta correcta', 'Correct answer') : t('Opción más votada', 'Most popular choice')}</span></span>` : ''}
+      ${extra?.tally === undefined ? '' : `<span class="tally" aria-label="${extra.tally} ${t('votos', 'votes')}">${extra.tally}</span><span class="vote-meter" aria-hidden="true"><i style="--vote-share:${extra.share}%"></i></span>`}
+      ${extra?.after ?? ''}</li>`
   }).join('')}</ol>`
 }
 
 function choices(options: { id: string; text: string; note?: string; disabled?: boolean }[], letters = true) {
-  return `<div class="choice-list">${options.map((option, index) => `<button data-action="answer" data-id="${escape(option.id)}" ${option.disabled ? 'disabled' : ''}><span class="letter">${letters ? LETTERS[index] : index + 1}</span><span>${escape(option.text)}${option.note ? ` <small>${option.note}</small>` : ''}</span></button>`).join('')}</div>`
+  return `<div class="choice-list">${options.map((option, index) => `<button data-action="answer" data-id="${escape(option.id)}" ${option.disabled ? 'disabled' : ''}>${letters ? optionMark(index) : `<span class="letter">${index + 1}</span>`}<span>${copy(option.text)}${option.note ? ` <small>${option.note}</small>` : ''}</span></button>`).join('')}</div>`
 }
 
-const seconds = (ms: number) => `${(ms / 1000).toFixed(2).replace('.', ',')} s`
+const decimal = (value: number, digits: number) => language() === 'es' ? value.toFixed(digits).replace('.', ',') : value.toFixed(digits)
+const seconds = (ms: number) => `${decimal(ms / 1000, 2)} s`
 const pickersOf = (picks: Record<string, number | null> | undefined, index: number) => Object.entries(picks ?? {}).filter(([, pick]) => pick === index).map(([id]) => id)
 
 function lanes(state: Snapshot, counts: Record<string, number>) {
@@ -84,63 +107,66 @@ export function hostStep(state: Snapshot): string {
   const phase = state.phase
   switch (data.kind) {
     case 'clock': {
-      if (phase === 'show') return center(`${eyebrow(label(state))}<h1>Toquen a los <span class="hl">${data.target}</span> segundos</h1><p>Cuenten en su cabeza. El reloj se esconde enseguida.</p>`)
-      if (phase === 'play') return center(`${eyebrow(`Meta: ${data.target} segundos`)}<div class="stopwatch" data-stopwatch="${round.startedAt}" aria-hidden="true">0,0</div>${answered(state, 'ya tocaron')}`, 'clock-stage')
+      if (phase === 'show') return center(`${eyebrow(label(state))}<h1>${t('Toquen a los', 'Tap at')} <span class="hl">${data.target}</span> ${t('segundos', 'seconds')}</h1><p>${t('Cuenten en su cabeza. El reloj se esconde enseguida.', 'Count in your head. The clock will hide shortly.')}</p>`)
+      if (phase === 'play') return center(`${eyebrow(t(`Meta: ${data.target} segundos`, `Target: ${data.target} seconds`))}<div class="stopwatch" data-stopwatch="${round.startedAt}" aria-hidden="true">${decimal(0, 1)}</div>${answered(state, t('ya tocaron', 'have tapped'))}`, 'clock-stage')
       const target = data.target * 1000
-      return `<div class="reveal-grid"><div>${eyebrow(label(state))}<h1>Meta: ${data.target} s</h1><p>Gana quien queda más cerca.</p></div>${scoreCards(state, (player) => {
+      return `<div class="reveal-grid"><div>${eyebrow(label(state))}<h1>${t('Meta', 'Target')}: ${data.target} s</h1><p>${t('Gana quien queda más cerca.', 'The closest time wins.')}</p></div>${scoreCards(state, (player) => {
         const time = data.times?.[player.id]
-        if (time == null) return 'No tocó'
+        if (time == null) return t('No tocó', 'Didn’t tap')
         const diff = (time - target) / 1000
-        return `${seconds(time)} · ${diff >= 0 ? '+' : '−'}${Math.abs(diff).toFixed(2).replace('.', ',')}`
+        return `${seconds(time)} · ${diff >= 0 ? '+' : '−'}${decimal(Math.abs(diff), 2)}`
       })}</div>`
     }
     case 'count': {
-      if (phase === 'show') return `<div class="count-stage">${eyebrow(label(state))}<div class="count-target">${shape(data.shape, TARGET_INK)}<span>${COUNT_TELL[data.shape]} <small>de cualquier color</small></span></div>${field(data.figures ?? [])}</div>`
-      if (phase === 'play') return center(`<div class="big-figure">${shape(data.shape, TARGET_INK)}</div><h1>${COUNT_ASK[data.shape]}</h1><p>Escriban el número en su teléfono.</p>${answered(state)}`)
-      return `<div class="reveal-grid"><div>${eyebrow(label(state))}<h1>Había <span class="hl">${data.answer}</span></h1>${field(data.figures ?? [], data.shape)}</div>${scoreCards(state, (player) => data.guesses?.[player.id] == null ? 'No respondió' : `Dijo ${data.guesses[player.id]}`)}</div>`
+      if (phase === 'show') return `<div class="count-stage">${eyebrow(label(state))}<div class="count-target">${shape(data.shape, TARGET_INK)}<span>${tellCount(data.shape)} <small>${t('de cualquier color', 'of any color')}</small></span></div>${field(data.figures ?? [])}</div>`
+      if (phase === 'play') return center(`<div class="big-figure">${shape(data.shape, TARGET_INK)}</div><h1>${askCount(data.shape)}</h1><p>${t('Escriban el número en su teléfono.', 'Enter the number on your phone.')}</p>${answered(state)}`)
+      return `<div class="reveal-grid"><div>${eyebrow(label(state))}<h1>${t('Había', 'There were')} <span class="hl">${data.answer}</span></h1>${field(data.figures ?? [], data.shape)}</div>${scoreCards(state, (player) => data.guesses?.[player.id] == null ? noAnswer() : t(`Dijo ${data.guesses[player.id]}`, `Guessed ${data.guesses[player.id]}`))}</div>`
     }
     case 'quiz': {
       const grid = optionGrid(data.options, phase === 'reveal' ? (index) => ({ className: index === data.correct ? 'is-correct' : 'is-dim', after: avatars(state, pickersOf(data.picks, index)) }) : undefined)
-      return `<div class="question-stage">${eyebrow(label(state))}<h1>${escape(data.question)}</h1>${grid}${phase === 'play' ? answered(state) : scoreCards(state)}</div>`
+      return `<div class="question-stage">${questionHeading(data.question, 'quiz', label(state))}${grid}${phase === 'play' ? answered(state) : scoreCards(state)}</div>`
     }
     case 'majority': {
       const top = Math.max(...(data.tally ?? [0]))
+      const total = data.tally?.reduce((sum, votes) => sum + votes, 0) ?? 0
       const grid = optionGrid(data.options, phase === 'reveal' ? (index) => ({
         className: data.tally![index] === top && top >= 2 ? 'is-correct' : 'is-dim',
-        after: `<span class="tally">${data.tally![index]}</span>${avatars(state, pickersOf(data.picks, index))}`,
+        tally: data.tally![index],
+        share: total ? Math.round(data.tally![index] * 100 / total) : 0,
+        after: avatars(state, pickersOf(data.picks, index)),
       }) : undefined)
-      const note = phase === 'reveal' && top < 2 ? '<p>Nadie coincidió. Esta vez no hay puntos.</p>' : ''
-      return `<div class="question-stage">${eyebrow(label(state))}<h1>${escape(data.question)}</h1>${grid}${note}${phase === 'play' ? answered(state, 'votaron') : scoreCards(state)}</div>`
+      const note = phase === 'reveal' && top < 2 ? `<p>${t('Nadie coincidió. Esta vez no hay puntos.', 'Nobody matched. No points this time.')}</p>` : ''
+      return `<div class="question-stage">${questionHeading(data.question, 'majority', label(state))}${grid}${note}${phase === 'play' ? answered(state, t('votaron', 'voted')) : scoreCards(state)}</div>`
     }
     case 'bluff': {
-      if (data.stage === 'write') return center(`${eyebrow('Palabra rara')}<h1 class="rare-word">${escape(data.word)}</h1><p>¿Qué significa? Escriban en su teléfono una definición que parezca real.</p>${answered(state, 'definiciones listas')}`)
+      if (data.stage === 'write') return center(`${eyebrow(t('Palabra rara', 'Rare Word'))}<h1 class="rare-word">${copy(data.word)}</h1><p>${t('¿Qué significa? Escriban en su teléfono una definición que parezca real.', 'What does it mean? Write a believable definition on your phone.')}</p>${answered(state, t('definiciones listas', 'definitions submitted'))}`)
       const options = data.options ?? []
-      if (phase === 'play') return `<div class="question-stage">${eyebrow('¿Cuál es la definición real?')}<h1 class="rare-word">${escape(data.word)}</h1><ol class="definition-list">${options.map((option, index) => `<li><span class="letter">${index + 1}</span><span>${escape(option.text)}</span></li>`).join('')}</ol>${answered(state, 'votaron')}</div>`
+      if (phase === 'play') return `<div class="question-stage">${eyebrow(t('¿Cuál es la definición real?', 'Which definition is real?'))}<h1 class="rare-word">${copy(data.word)}</h1><ol class="definition-list">${options.map((option, index) => `<li><span class="letter">${index + 1}</span><span>${copy(option.text)}</span></li>`).join('')}</ol>${answered(state, t('votaron', 'voted'))}</div>`
       const matched = (data.matched ?? []).map((id) => escape(find(state, id)?.name ?? '')).filter(Boolean)
-      return `<div class="question-stage">${eyebrow('La definición real de')}<h1 class="rare-word">${escape(data.word)}</h1><ol class="definition-list">${options.map((option, index) => {
+      return `<div class="question-stage">${eyebrow(t('La definición real de', 'The real definition of'))}<h1 class="rare-word">${copy(data.word)}</h1><ol class="definition-list">${options.map((option, index) => {
         const real = option.id === data.real
         const authors = (data.authors?.[option.id] ?? []).map((id) => escape(find(state, id)?.name ?? '')).join(', ')
         const voters = Object.entries(data.votes ?? {}).filter(([, pick]) => pick === option.id).map(([id]) => id)
-        return `<li class="${real ? 'is-correct' : ''}"><span class="letter">${index + 1}</span><span>${escape(option.text)}<small>${real ? 'Definición real' : `La inventó ${authors}`}</small></span>${avatars(state, voters)}</li>`
-      }).join('')}</ol>${matched.length ? `<p>${new Intl.ListFormat('es').format(matched)} ${matched.length === 1 ? 'escribió' : 'escribieron'} la definición real.</p>` : ''}${scoreCards(state)}</div>`
+        return `<li class="${real ? 'is-correct' : ''}"><span class="letter">${index + 1}</span><span>${copy(option.text)}<small>${real ? t('Definición real', 'Real definition') : t(`La inventó ${authors}`, `Written by ${authors}`)}</small></span>${avatars(state, voters)}</li>`
+      }).join('')}</ol>${matched.length ? `<p>${new Intl.ListFormat(language()).format(matched)} ${t(matched.length === 1 ? 'escribió la definición real.' : 'escribieron la definición real.', 'wrote the real definition.')}</p>` : ''}${scoreCards(state)}</div>`
     }
     case 'echo': {
-      if (phase === 'show') return center(`${eyebrow(`${label(state)} · ${data.length} figuras`)}<div class="echo-screen" data-sequence="${(data.sequence ?? []).join(',')}" data-started="${round.startedAt}"></div><p class="echo-progress" data-echo-progress>Atentos…</p>`)
-      if (phase === 'play') return center(`<h1>¡Repítanla!</h1><p>${data.length} figuras, en el mismo orden.</p>${answered(state)}`)
-      return `<div class="reveal-grid"><div>${eyebrow(label(state))}<h1>La secuencia</h1><div class="echo-row">${(data.sequence ?? []).map((kind) => shape(kind)).join('')}</div></div>${scoreCards(state, (player) => {
+      if (phase === 'show') return center(`${eyebrow(`${label(state)} · ${data.length} ${t('figuras', 'shapes')}`)}<div class="echo-screen" data-sequence="${(data.sequence ?? []).join(',')}" data-started="${round.startedAt}"></div><p class="echo-progress" data-echo-progress>${t('Atentos…', 'Watch closely…')}</p>`)
+      if (phase === 'play') return center(`<h1>${t('¡Repítanla!', 'Repeat it!')}</h1><p>${t(`${data.length} figuras, en el mismo orden.`, `${data.length} shapes in the same order.`)}</p>${answered(state)}`)
+      return `<div class="reveal-grid"><div>${eyebrow(label(state))}<h1>${t('La secuencia', 'The sequence')}</h1><div class="echo-row">${(data.sequence ?? []).map((kind) => shape(kind)).join('')}</div></div>${scoreCards(state, (player) => {
         const result = data.results?.[player.id]
-        return result == null ? 'No respondió' : result === data.length ? '¡Completa!' : `Acertó ${result} de ${data.length}`
+        return result == null ? noAnswer() : result === data.length ? t('¡Completa!', 'Complete!') : t(`Acertó ${fraction(result, data.length)}`, `Got ${fraction(result, data.length)} right`)
       })}</div>`
     }
     case 'order': {
-      if (phase === 'play') return `<div class="question-stage">${eyebrow(label(state))}<h1>${escape(data.prompt)}</h1><ul class="order-cards">${data.items.map((item) => `<li>${escape(item)}</li>`).join('')}</ul>${answered(state)}</div>`
-      return `<div class="question-stage">${eyebrow(label(state))}<h1>${escape(data.prompt)}</h1><ol class="order-solution">${(data.solution ?? []).map((index, position) => `<li><span class="letter">${position + 1}</span><span>${escape(data.items[index])}</span><small>${escape(data.values![index])}</small></li>`).join('')}</ol>${scoreCards(state, (player) => {
+      if (phase === 'play') return `<div class="question-stage">${questionHeading(data.prompt, 'order', label(state))}<ul class="order-cards">${data.items.map((item) => `<li>${copy(item)}</li>`).join('')}</ul>${answered(state)}</div>`
+      return `<div class="question-stage">${questionHeading(data.prompt, 'order', label(state))}<ol class="order-solution">${(data.solution ?? []).map((index, position) => `<li><span class="letter">${position + 1}</span><span>${copy(data.items[index])}</span><small>${copy(data.values![index])}</small></li>`).join('')}</ol>${scoreCards(state, (player) => {
         const result = data.results?.[player.id]
-        return result == null ? 'No respondió' : `${result} de ${data.items.length} en su lugar`
+        return result == null ? noAnswer() : `${fraction(result, data.items.length)} ${t('en su lugar', 'in the right place')}`
       })}</div>`
     }
     case 'turbo': {
-      if (phase === 'show') return center(`<h1>¡Prepárense!</h1><p>Alternen izquierda y derecha lo más rápido que puedan.</p><div class="turbo-hint">${icon('back')}${icon('arrow')}</div>`)
+      if (phase === 'show') return center(`<h1>${t('¡Prepárense!', 'Get ready!')}</h1><p>${t('Alternen izquierda y derecha lo más rápido que puedan.', 'Alternate left and right as fast as you can.')}</p><div class="turbo-hint">${icon('back')}${icon('arrow')}</div>`)
       return `<div class="turbo-stage">${lanes(state, data.counts)}${phase === 'reveal' ? scoreCards(state) : ''}</div>`
     }
   }
@@ -149,6 +175,8 @@ export function hostStep(state: Snapshot): string {
 /** Actualiza la tele sin rehacer el DOM cuando solo cambian los contadores de Turbo. */
 export function patchHost(root: HTMLElement, state: Snapshot) {
   const data = state.round?.data
+  const stopwatch = root.querySelector<HTMLElement>('[data-stopwatch]')
+  if (stopwatch) stopwatch.dataset.stopwatch = String(state.round?.startedAt)
   if (data?.kind !== 'turbo') return
   const best = Math.max(40, ...Object.values(data.counts))
   for (const lane of root.querySelectorAll<HTMLElement>('[data-lane]')) {
@@ -160,7 +188,7 @@ export function patchHost(root: HTMLElement, state: Snapshot) {
 
 // ——— Teléfono ———
 function echoPad(disabled: boolean) {
-  return `<div class="echo-pad">${[0, 1, 2, 3].map((kind) => `<button data-ui="echo" data-id="${kind}" aria-label="${SHAPE_NAMES[kind]}" ${disabled ? 'disabled' : ''}>${shape(kind)}</button>`).join('')}</div>`
+  return `<div class="echo-pad">${[0, 1, 2, 3].map((kind) => `<button data-ui="echo" data-id="${kind}" aria-label="${shapeName(kind)}" ${disabled ? 'disabled' : ''}>${shape(kind)}</button>`).join('')}</div>`
 }
 
 export function playerStep(state: Snapshot): string {
@@ -172,72 +200,77 @@ export function playerStep(state: Snapshot): string {
   const done = state.you.answered
   switch (data.kind) {
     case 'clock': {
-      if (phase === 'show') return `${eyebrow(label(state))}<h1>Meta: ${data.target} s</h1><p>Mira la tele. Cuando arranque el reloj, cuenta y toca.</p><button class="press-button" disabled>Espera…</button>`
-      if (phase === 'play') return done ? sent('Toque registrado', 'Espera a los demás.') : `${eyebrow(label(state))}<h1>Meta: ${data.target} s</h1><p>Toca cuando creas que pasaron ${data.target} segundos.</p><button class="press-button" data-press="clock">${icon('clock')} ¡Ahora!</button>`
+      const target = t(`Meta: ${data.target} s`, `Target: ${data.target} s`)
+      if (phase === 'show') return `${eyebrow(label(state))}<h1>${target}</h1><p>${t('Mira la tele. Cuando arranque el reloj, cuenta y toca.', 'Watch the TV. Count once the clock starts, then tap.')}</p><button class="press-button" disabled>${t('Espera…', 'Wait…')}</button>`
+      if (phase === 'play') return done ? sent(t('Toque registrado', 'Tap recorded'), t('Espera a los demás.', 'Wait for the others.')) : `${eyebrow(label(state))}<h1>${target}</h1><p>${t(`Toca cuando creas que pasaron ${data.target} segundos.`, `Tap when you think ${data.target} seconds have passed.`)}</p><button class="press-button" data-press="clock">${icon('clock')} ${t('¡Ahora!', 'Now!')}</button>`
       const time = data.times?.[id]
-      return revealCard(state, time == null ? 'No tocaste' : seconds(time), time == null ? '' : `La meta era ${data.target} s. Te ${time > data.target * 1000 ? 'pasaste' : 'faltaron'} ${Math.abs(time / 1000 - data.target).toFixed(2).replace('.', ',')} s.`)
+      const diff = time == null ? '' : decimal(Math.abs(time / 1000 - data.target), 2)
+      return revealCard(state, time == null ? t('No tocaste', 'You didn’t tap') : seconds(time),
+        time == null ? '' : t(`La meta era ${data.target} s. Te ${time > data.target * 1000 ? 'pasaste' : 'faltaron'} ${diff} s.`, `The target was ${data.target} s. You were ${diff} s ${time > data.target * 1000 ? 'late' : 'early'}.`))
     }
     case 'count': {
-      if (phase === 'show') return `${eyebrow(label(state))}<h1>${COUNT_TELL[data.shape]}</h1><div class="big-figure">${shape(data.shape, TARGET_INK)}</div><p>De cualquier color. ¡Mira la tele!</p>`
+      if (phase === 'show') return `${eyebrow(label(state))}<h1>${tellCount(data.shape)}</h1><div class="big-figure">${shape(data.shape, TARGET_INK)}</div><p>${t('De cualquier color. ¡Mira la tele!', 'Any color counts. Watch the TV!')}</p>`
       if (phase === 'play') {
-        if (done) return sent(`Dijiste ${state.you.answer}`)
+        if (done) return sent(t(`Dijiste ${state.you.answer}`, `You guessed ${state.you.answer}`))
         const digits = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((digit) => `<button data-ui="digit" data-id="${digit}">${digit}</button>`).join('')
-        return `<h1>${COUNT_ASK[data.shape]}</h1><output class="digits" data-digits>${me.digits || '–'}</output>
-          <div class="keypad">${digits}<button data-ui="backspace" aria-label="Borrar">${icon('back')}</button><button data-ui="digit" data-id="0">0</button><button class="is-send" data-ui="count-submit" aria-label="Enviar" ${me.digits ? '' : 'disabled'}>${icon('check')}</button></div>`
+        return `<div class="count-entry"><div><h1>${askCount(data.shape)}</h1><output class="digits">${me.digits || '–'}</output></div>
+          <div class="keypad">${digits}<button data-ui="backspace" aria-label="${t('Borrar', 'Delete')}">${icon('back')}</button><button data-ui="digit" data-id="0">0</button><button class="is-send" data-ui="count-submit" aria-label="${t('Enviar', 'Submit')}" ${me.digits ? '' : 'disabled'}>${icon('check')}</button></div></div>`
       }
       const guess = data.guesses?.[id]
-      return revealCard(state, `Había ${data.answer}`, guess == null ? 'No respondiste.' : `Dijiste ${guess}.`)
+      return revealCard(state, t(`Había ${data.answer}`, `There were ${data.answer}`), guess == null ? t('No respondiste.', 'You didn’t answer.') : t(`Dijiste ${guess}.`, `You guessed ${guess}.`))
     }
     case 'quiz': {
       const answer = state.you.answer as { pick: number } | undefined
-      if (phase === 'play') return done ? sent(`Elegiste ${LETTERS[answer!.pick]}`, escape(data.options[answer!.pick])) : `${eyebrow(label(state))}<h1 class="question">${escape(data.question)}</h1>${choices(data.options.map((text, index) => ({ id: String(index), text })))}`
+      if (phase === 'play') return done ? sent(`${t('Elegiste', 'You chose')} ${LETTERS[answer!.pick]}`, copy(data.options[answer!.pick])) : `${questionHeading(data.question, 'quiz', label(state))}${choices(data.options.map((text, index) => ({ id: String(index), text })))}`
       const right = answer?.pick === data.correct
-      return revealCard(state, answer === undefined ? 'Sin respuesta' : right ? '¡Correcto!' : 'Casi…', right ? '' : `Era ${LETTERS[data.correct!]}: ${escape(data.options[data.correct!])}`)
+      return revealCard(state, answer === undefined ? noAnswer() : right ? t('¡Correcto!', 'Correct!') : t('Casi…', 'Not quite…'), right ? '' : `${t('Era', 'It was')} ${LETTERS[data.correct!]}: ${copy(data.options[data.correct!])}`)
     }
     case 'majority': {
       const pick = state.you.answer as number | undefined
-      if (phase === 'play') return done ? sent(`Elegiste ${escape(data.options[pick!])}`) : `${eyebrow(label(state))}<h1 class="question">${escape(data.question)}</h1>${choices(data.options.map((text, index) => ({ id: String(index), text })))}`
+      if (phase === 'play') return done ? sent(`${t('Elegiste', 'You chose')} ${copy(data.options[pick!])}`) : `${questionHeading(data.question, 'majority', label(state))}${choices(data.options.map((text, index) => ({ id: String(index), text })))}`
       const top = Math.max(...data.tally!)
-      const leaders = data.options.filter((_, index) => data.tally![index] === top).map(escape)
-      return revealCard(state, mine(state) ? '¡Con la mayoría!' : pick === undefined ? 'Sin respuesta' : 'Te fuiste por otro lado', top < 2 ? 'Nadie coincidió.' : `Lo más votado: ${new Intl.ListFormat('es', { type: 'disjunction' }).format(leaders)}.`)
+      const leaders = data.options.filter((_, index) => data.tally![index] === top).map(copy)
+      return revealCard(state, mine(state) ? t('¡Con la mayoría!', 'You matched the majority!') : pick === undefined ? noAnswer() : t('Te fuiste por otro lado', 'You picked differently'), top < 2 ? t('Nadie coincidió.', 'Nobody matched.') : `${t('Lo más votado', 'Most popular')}: ${new Intl.ListFormat(language(), { type: 'disjunction' }).format(leaders)}.`)
     }
     case 'bluff': {
-      if (data.stage === 'write') return done ? sent('Definición enviada', 'Espera a que todos terminen.') : `${eyebrow('Palabra rara')}<h1 class="rare-word">${escape(data.word)}</h1><p>Inventa una definición que parezca real.</p><label class="sr-only" for="bluff-text">Tu definición</label><textarea id="bluff-text" maxlength="90" rows="3" placeholder="Persona que…"></textarea><button class="btn btn-primary wide" data-ui="bluff-submit">Enviar definición ${icon('arrow')}</button>`
+      if (data.stage === 'write') return done ? sent(t('Definición enviada', 'Definition submitted'), t('Espera a que todos terminen.', 'Wait for everyone to finish.')) : `${eyebrow(t('Palabra rara', 'Rare Word'))}<h1 class="rare-word">${copy(data.word)}</h1><p>${t('Inventa una definición que parezca real.', 'Make up a definition that sounds real.')}</p><label class="sr-only" for="bluff-text">${t('Tu definición', 'Your definition')}</label><textarea id="bluff-text" maxlength="90" rows="3" placeholder="${t('Persona que…', 'Someone who…')}"></textarea><button class="btn btn-primary wide" data-ui="bluff-submit">${t('Enviar definición', 'Submit definition')} ${icon('arrow')}</button>`
       const options = data.options ?? []
-      if (phase === 'play') return done ? sent('Voto registrado') : `<h1 class="rare-word">${escape(data.word)}</h1><p>¿Cuál es la definición real?</p>${choices(options.map((option) => ({ id: option.id, text: option.text, disabled: option.id === data.own, note: option.id === data.own ? '(tuya)' : '' })), false)}`
+      if (phase === 'play') return done ? sent(t('Voto registrado', 'Vote recorded')) : `<h1 class="rare-word">${copy(data.word)}</h1><p>${t('¿Cuál es la definición real?', 'Which definition is real?')}</p>${choices(options.map((option) => ({ id: option.id, text: option.text, disabled: option.id === data.own, note: option.id === data.own ? t('(tuya)', '(yours)') : '' })), false)}`
       const real = options.find((option) => option.id === data.real)
       const fooled = data.own ? Object.values(data.votes ?? {}).filter((pick) => pick === data.own).length : 0
       const found = data.votes?.[id] === data.real
-      return revealCard(state, found ? '¡La encontraste!' : data.matched?.includes(id) ? '¡Sabías la real!' : 'Te engañaron', `La real: «${escape(real?.text ?? '')}»${fooled ? ` · Engañaste a ${fooled}` : ''}`)
+      return revealCard(state, found ? t('¡La encontraste!', 'You found it!') : data.matched?.includes(id) ? t('¡Sabías la real!', 'You knew it!') : t('Te engañaron', 'You were fooled'),
+        `${t('La real', 'Real definition')}: «${copy(real?.text ?? '')}»${fooled ? ` · ${t(`Engañaste a ${fooled}`, `You fooled ${fooled}`)}` : ''}`)
     }
     case 'echo': {
-      if (phase === 'show') return `${eyebrow(label(state))}<h1>Memoriza</h1><p>Mira la secuencia en la tele.</p>${echoPad(true)}`
+      if (phase === 'show') return `${eyebrow(label(state))}<h1>${t('Memoriza', 'Memorize')}</h1><p>${t('Mira la secuencia en la tele.', 'Watch the sequence on the TV.')}</p>${echoPad(true)}`
       if (phase === 'play') {
-        if (done) return sent('Secuencia enviada')
+        if (done) return sent(t('Secuencia enviada', 'Sequence submitted'))
         const dots = Array.from({ length: data.length }, (_, index) => index < me.seq.length ? shape(me.seq[index]) : '<span class="dot"></span>').join('')
-        return `<h1>Repite la secuencia</h1><div class="echo-dots" aria-label="${me.seq.length} de ${data.length}">${dots}</div>${echoPad(false)}<button class="text-button" data-ui="echo-undo" ${me.seq.length ? '' : 'disabled'}>${icon('undo')} Deshacer</button>`
+        return `<h1>${t('Repite la secuencia', 'Repeat the sequence')}</h1><div class="echo-dots" aria-label="${fraction(me.seq.length, data.length)}">${dots}</div>${echoPad(false)}<button class="text-button" data-ui="echo-undo" ${me.seq.length ? '' : 'disabled'}>${icon('undo')} ${t('Deshacer', 'Undo')}</button>`
       }
       const result = data.results?.[id]
-      return revealCard(state, result == null ? 'Sin respuesta' : result === data.length ? '¡Completa!' : `${result} de ${data.length}`, `<span class="echo-row">${(data.sequence ?? []).map((kind) => shape(kind)).join('')}</span>`)
+      return revealCard(state, result == null ? noAnswer() : result === data.length ? t('¡Completa!', 'Complete!') : fraction(result, data.length), `<span class="echo-row">${(data.sequence ?? []).map((kind) => shape(kind)).join('')}</span>`)
     }
     case 'order': {
       if (phase === 'play') {
-        if (done) return sent('Orden enviado')
+        if (done) return sent(t('Orden enviado', 'Order submitted'))
         const complete = me.order.length === data.items.length
-        return `${eyebrow(label(state))}<h1 class="question">${escape(data.prompt)}</h1><p>Toca en orden. Toca otra vez para quitar.</p>
+        return `${questionHeading(data.prompt, 'order', label(state))}<p>${t('Toca en orden. Toca otra vez para quitar.', 'Tap in order. Tap again to undo a choice.')}</p>
           <div class="order-list">${data.items.map((item, index) => {
             const position = me.order.indexOf(index)
-            return `<button data-ui="order-pick" data-id="${index}" aria-pressed="${position >= 0}"><span class="letter">${position >= 0 ? position + 1 : ''}</span><span>${escape(item)}</span></button>`
+            return `<button data-ui="order-pick" data-id="${index}" aria-pressed="${position >= 0}"><span class="letter">${position >= 0 ? position + 1 : ''}</span><span>${copy(item)}</span></button>`
           }).join('')}</div>
-          <div class="button-row"><button class="btn btn-outline" data-ui="order-reset" ${me.order.length ? '' : 'disabled'}>Reiniciar</button><button class="btn btn-primary" data-ui="order-submit" ${complete ? '' : 'disabled'}>Enviar orden</button></div>`
+          <div class="button-row"><button class="btn btn-outline" data-ui="order-reset" ${me.order.length ? '' : 'disabled'}>${t('Reiniciar', 'Reset')}</button><button class="btn btn-primary" data-ui="order-submit" ${complete ? '' : 'disabled'}>${t('Enviar orden', 'Submit order')}</button></div>`
       }
       const result = data.results?.[id]
-      return revealCard(state, result == null ? 'Sin respuesta' : `${result} de ${data.items.length} en su lugar`, `<ol class="mini-order">${(data.solution ?? []).map((index) => `<li>${escape(data.items[index])} <small>${escape(data.values![index])}</small></li>`).join('')}</ol>`)
+      return revealCard(state, result == null ? noAnswer() : `${fraction(result, data.items.length)} ${t('en su lugar', 'in the right place')}`, `<ol class="mini-order">${(data.solution ?? []).map((index) => `<li>${copy(data.items[index])} <small>${copy(data.values![index])}</small></li>`).join('')}</ol>`)
     }
     case 'turbo': {
-      if (phase === 'show') return `<h1>¡Prepárate!</h1><p>Alterna izquierda y derecha.</p><div class="turbo-pad"><button disabled aria-label="Izquierda">${icon('back')}</button><button disabled aria-label="Derecha">${icon('arrow')}</button></div>`
-      if (phase === 'play') return `<p class="eyebrow">Alterna izquierda y derecha</p><strong class="turbo-count" data-turbo-count>${me.taps}</strong><div class="turbo-pad"><button data-press="turbo" data-id="0" aria-label="Izquierda">${icon('back')}</button><button data-press="turbo" data-id="1" aria-label="Derecha">${icon('arrow')}</button></div>`
-      return revealCard(state, `${data.counts[id] ?? 0} toques`, 'Puntos según el récord de la ronda.')
+      const pad = (disabled: boolean) => `<div class="turbo-pad">${[0, 1].map((side) => `<button ${disabled ? 'disabled' : `data-press="turbo" data-id="${side}"`} aria-label="${side ? t('Derecha', 'Right') : t('Izquierda', 'Left')}">${icon(side ? 'arrow' : 'back')}</button>`).join('')}</div>`
+      if (phase === 'show') return `<h1>${t('¡Prepárate!', 'Get ready!')}</h1><p>${t('Alterna izquierda y derecha.', 'Alternate left and right.')}</p>${pad(true)}`
+      if (phase === 'play') return `<p class="eyebrow">${t('Alterna izquierda y derecha', 'Alternate left and right')}</p><strong class="turbo-count" data-turbo-count>${me.taps}</strong>${pad(false)}`
+      return revealCard(state, `${data.counts[id] ?? 0} ${t('toques', 'taps')}`, t('Puntos según el récord de la ronda.', 'Points are based on the round’s top count.'))
     }
   }
 }
@@ -298,8 +331,11 @@ export function handlePress(action: string, value: string | undefined, state: Sn
     if (side === me.last || serverNow >= state.round.endsAt! - 250) return
     me.last = side
     me.taps++
-    const counter = root.querySelector('[data-turbo-count]')
-    if (counter) counter.textContent = String(me.taps)
+    const counter = root.querySelector<HTMLElement>('[data-turbo-count]')
+    if (counter) {
+      counter.textContent = String(me.taps)
+      counter.dataset.side = String(side)
+    }
   }
 }
 
@@ -308,7 +344,7 @@ export function tick(state: Snapshot | null, root: HTMLElement, submit: Submit, 
   const stopwatch = root.querySelector<HTMLElement>('[data-stopwatch]')
   if (stopwatch) {
     const elapsed = serverNow - Number(stopwatch.dataset.stopwatch)
-    const text = elapsed < 1500 ? (Math.max(0, elapsed) / 1000).toFixed(1).replace('.', ',') : '¿?'
+    const text = elapsed < 1500 ? decimal(Math.max(0, elapsed) / 1000, 1) : t('¿?', '?')
     if (stopwatch.textContent !== text) stopwatch.textContent = text
     stopwatch.classList.toggle('is-hidden', elapsed >= 1500)
   }
@@ -321,12 +357,12 @@ export function tick(state: Snapshot | null, root: HTMLElement, submit: Submit, 
     const key = visible ? `${index}` : ''
     if (screen.dataset.showing !== key) {
       screen.dataset.showing = key
-      screen.innerHTML = visible ? shape(sequence[index], undefined, SHAPE_NAMES[sequence[index]]) : ''
+      screen.innerHTML = visible ? shape(sequence[index], undefined, shapeName(sequence[index])) : ''
       const progress = root.querySelector('[data-echo-progress]')
-      if (progress && elapsed >= 0) progress.textContent = `${Math.min(sequence.length, index + 1)} de ${sequence.length}`
+      if (progress && elapsed >= 0) progress.textContent = fraction(Math.min(sequence.length, index + 1), sequence.length)
     }
   }
-  if (state?.you.role === 'player' && state.phase === 'play' && state.round?.data?.kind === 'turbo') {
+  if (state?.you.role === 'player' && state.phase === 'play' && state.round?.pausedAt === undefined && state.round?.data?.kind === 'turbo') {
     const me = localFor(state)
     const closing = serverNow > state.round.endsAt! - 450
     if (me.taps > me.sent && (closing || serverNow - me.lastSend > 250) && serverNow < state.round.endsAt! - 150 && submit(me.taps)) {

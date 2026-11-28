@@ -16,6 +16,10 @@ npm run dev
 3. Escanea el QR o abre la dirección de la web y usa el código que muestra la tele. Usa un apodo diferente en cada pestaña. Cada persona puede marcar que está lista.
 4. En el lobby, cada persona viste a su fantasma con un gorro y un accesorio. La primera persona conectada puede elegir el juego y arrancar desde su teléfono. Estas opciones también están en la tele. Recargar una pestaña conserva su sesión y el progreso de la sala.
 
+En la galería, marca los minijuegos en el orden en que quieres jugarlos. Pasa el mouse sobre un juego o mantenlo presionado en el teléfono para ver una partida breve. Desde la tele puedes ajustar la cantidad y dificultad de los bots en el lobby y pausar o reanudar una partida en curso.
+
+En el teléfono, el botón de pantalla completa intenta activar el modo horizontal. Si el navegador no admite el giro automático, puedes girar el teléfono a mano. Usa **EN** o **ES** en la esquina superior derecha para cambiar el idioma en cualquier momento.
+
 `npm run dev` inicia Vite en el puerto `5173` y Wrangler en `8787`. Vite reenvía `/api` y WebSocket internamente. Si la compu tiene varias redes, abre la dirección **Network** correcta en la pantalla grande o define `JUEGOPARTY_LAN_HOST` con la IP deseada antes de arrancar Vite. La invitación publicada usa la dirección del sitio.
 
 ## Minijuegos
@@ -38,7 +42,7 @@ Hay 13 minijuegos. Cada ronda reparte hasta 100 puntos por persona. Las reglas c
 
 La tele pone música y efectos de sonido. Se activan con el primer toque en la tele y se silencian desde la barra superior.
 
-Elige un juego para una ronda o **Party rápido** para jugar cinco minijuegos distintos al azar con un marcador común. En A empujones y Pintarrajo la tele simula la acción y cada teléfono manda su joystick. En una compu, las flechas o WASD mueven la ficha y la barra espaciadora usa el botón. En Turbo, las flechas izquierda y derecha también cuentan. Las instrucciones y los resultados tienen su propia cuenta regresiva. Desde el marcador final, el anfitrión puede arrancar la revancha de inmediato o volver a la sala para elegir otro juego. Los dos caminos conservan el código y a los jugadores.
+Elige una secuencia desde la galería o usa **Party rápido** para jugar cinco minijuegos distintos al azar con un marcador común. En A empujones y Pintarrajo la tele simula la acción y cada teléfono manda su joystick. En una compu, las flechas o WASD mueven la ficha y la barra espaciadora usa el botón. En Turbo, las flechas izquierda y derecha también cuentan. Las instrucciones y los resultados tienen su propia cuenta regresiva. Desde el marcador final, el anfitrión puede arrancar la revancha de inmediato o volver a la sala para elegir otros juegos. Los dos caminos conservan el código y a los jugadores.
 
 ## Publicar
 
