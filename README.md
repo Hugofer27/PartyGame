@@ -16,7 +16,7 @@ npm run dev
 3. Escanea el QR o abre la dirección de la web y usa el código que muestra la tele. Usa un apodo diferente en cada pestaña. Cada persona puede marcar que está lista.
 4. En el lobby, cada persona viste a su fantasma con un gorro y un accesorio. La primera persona conectada puede elegir el juego y arrancar desde su teléfono. Estas opciones también están en la tele. Recargar una pestaña conserva su sesión y el progreso de la sala.
 
-En la galería, marca los minijuegos en el orden en que quieres jugarlos. Pasa el mouse sobre un juego o mantenlo presionado en el teléfono para ver una partida breve. Desde la tele puedes ajustar la cantidad y dificultad de los bots en el lobby y pausar o reanudar una partida en curso.
+En la galería, marca los minijuegos en el orden en que quieres jugarlos. Pasa el mouse sobre una miniatura o mantenla presionada en el teléfono para ver un clip de cinco segundos. Desde la tele puedes ajustar la cantidad y dificultad de los bots en el lobby y pausar o reanudar una partida en curso.
 
 En el teléfono, el botón de pantalla completa intenta activar el modo horizontal. Si el navegador no admite el giro automático, puedes girar el teléfono a mano. Usa **EN** o **ES** en la esquina superior derecha para cambiar el idioma en cualquier momento.
 
@@ -51,7 +51,7 @@ Elige una secuencia desde la galería o usa **Party rápido** para jugar cinco m
 3. En el repositorio de GitHub, configura `VITE_API_URL` como variable de Actions con esa URL. En **Settings → Pages**, elige **GitHub Actions** como fuente.
 4. Ejecuta **Publicar en GitHub Pages** y abre la URL de Pages. La web usa la ruta relativa del repositorio y los enlaces de sala funcionan con el fragmento `#entrar/CÓDIGO`.
 
-Al confirmar una publicación, comparte el [enlace para abrir JuegoParty](https://hugofer27.github.io/PartyGame/). La pantalla de inicio muestra la versión y el identificador corto del commit publicado.
+Al confirmar una publicación, comparte el [enlace para abrir JuegoParty](https://hugofer27.github.io/PartyGame/). La esquina inferior izquierda muestra la versión y el identificador corto del commit publicado durante toda la partida.
 
 ## Código y comprobaciones
 

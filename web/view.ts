@@ -1,14 +1,11 @@
 import { BOT_LEVELS, EXTRAS, GAMES, GAME_KEYS, HATS, INK, MAX_PLAYERS, PARTY_ROUNDS, minimumPlayers, type BotLevel, type Game, type PlayerView, type Snapshot } from '../shared/protocol.ts'
-import control from './assets/control.webp'
+import fiesta from './assets/fiesta.webp'
 import { hideTimer, hostStep, playerStep } from './games.ts'
 import { ghostSvg } from './ghost.ts'
 import { avatar, escape, icon } from './ui.ts'
 import { fraction, language, t } from './i18n.ts'
 import { gameCopy } from './english.ts'
 import { roomCopy } from './english-content.ts'
-
-declare const __JUEGOPARTY_VERSION__: string
-declare const __JUEGOPARTY_REVISION__: string
 
 const COLOR_NAMES = ['lila', 'lima', 'rosa', 'azul', 'durazno', 'turquesa', 'malva', 'dorado']
 const ENGLISH_COLORS = ['lilac', 'lime', 'pink', 'blue', 'peach', 'turquoise', 'mauve', 'gold']
@@ -54,11 +51,13 @@ export function topbar(state: Snapshot | null, home: boolean) {
 }
 
 const previews = import.meta.glob<string>('./assets/previews/*.gif', { query: '?url', import: 'default', eager: true })
+const posters = import.meta.glob<string>('./assets/previews/*.webp', { query: '?url&no-inline', import: 'default', eager: true })
 
 function gameTile(game: Game, position?: number) {
   const copy = gameCopy(game)
-  const file = `${language() === 'en' ? 'en-' : ''}${game}.gif`
-  return `<span class="tile-media ${game}"><span class="game-icon ${game}">${icon(game)}</span><span class="preview-layer" data-preview="${previews[`./assets/previews/${file}`] ?? ''}" aria-hidden="true"></span>
+  const file = `${language() === 'en' ? 'en-' : ''}${game}`
+  const poster = posters[`./assets/previews/${file}.webp`]
+  return `<span class="tile-media ${game}">${poster ? `<img class="tile-poster" src="${poster}" alt="" loading="lazy" width="352" height="198" draggable="false">` : `<span class="game-icon ${game}">${icon(game)}</span>`}<span class="preview-layer" data-preview="${previews[`./assets/previews/${file}.gif`] ?? ''}" aria-hidden="true"></span>
     ${position === undefined ? '' : `<span class="tile-check">${position ? `${icon('check')} ${position}` : icon('plus')}</span>`}</span>
     <span class="tile-copy"><strong>${copy.name}</strong><small>${copy.label} · ${t('desde', 'from')} ${GAMES[game].minPlayers}</small></span>`
 }
@@ -66,21 +65,23 @@ function gameTile(game: Game, position?: number) {
 export function home() {
   return `<section class="hero" aria-labelledby="welcome">
     <div class="hero-body">
-      <h1 id="welcome">${t('La fiesta<br />empieza <em>aquí.</em>', 'The party<br />starts <em>here.</em>')}</h1>
-      <p>${t('Enciende la tele. Junta a tus amigos. Sus teléfonos son los controles.', 'Turn on the TV and get your friends together. Their phones are the controllers.')}</p>
+      <h1 id="welcome">${t('La fiesta <em>en tu tele.</em>', 'The party <em>on your TV.</em>')}</h1>
+      <p>${t('Dibuja, adivina y compite con tus amigos. Cada teléfono es un control.', 'Draw, guess and compete with friends. Every phone is a controller.')}</p>
       <div class="hero-actions">
         <button class="btn btn-primary" data-ui="create">${icon('tv')} ${t('Crear una sala', 'Create a room')} ${icon('arrow')}</button>
         <a class="btn btn-outline" href="#entrar">${icon('phone')} ${t('Unirme con código', 'Join with a code')}</a>
       </div>
-      <span class="hero-meta">
-        ${icon('people')} ${t('2–8 jugadores', '2–8 players')} <span aria-hidden="true">·</span> ${t('Desde el navegador', 'In your browser')}
-        <span class="release-version">${t('Versión', 'Version')} ${__JUEGOPARTY_VERSION__} · ${__JUEGOPARTY_REVISION__ || 'local'}</span>
-      </span>
+      <span class="hero-meta">${icon('people')} ${t('2–8 jugadores', '2–8 players')} <span aria-hidden="true">·</span> ${t('Desde el navegador', 'In your browser')}</span>
     </div>
-    <div class="hero-art"><img src="${control}" alt="" width="1448" height="1086" fetchpriority="high" /></div>
+    <div class="hero-art"><img src="${fiesta}" alt="" width="1448" height="1086" fetchpriority="high" /></div>
   </section>
+  <ul class="home-guide" aria-label="${t('Cómo jugar', 'How to play')}">
+    <li>${icon('tv')}<span><strong>${t('Abre una sala', 'Create a room')}</strong><small>${t('Muestra el juego en la tele o compu.', 'Show the game on a TV or computer.')}</small></span></li>
+    <li>${icon('phone')}<span><strong>${t('Entra con tu teléfono', 'Join on your phone')}</strong><small>${t('Escanea el QR o usa el código de la sala.', 'Scan the QR code or enter the room code.')}</small></span></li>
+    <li>${icon('spark')}<span><strong>${t('Elige tus minijuegos', 'Pick your minigames')}</strong><small>${t('Arma tu lista o deja que Party rápido elija.', 'Build your playlist or let Quick Party pick.')}</small></span></li>
+  </ul>
   <section id="como" class="lineup" aria-labelledby="lineup-heading" tabindex="-1">
-    <div class="lineup-heading"><h2 id="lineup-heading">${GAME_KEYS.length} ${t('minijuegos', 'minigames')}</h2><p>${t(`Elige tus favoritos o juega ${PARTY_ROUNDS} rondas al azar.`, `Pick your favorites or play ${PARTY_ROUNDS} random rounds.`)}</p></div>
+    <div class="lineup-heading"><h2 id="lineup-heading">${GAME_KEYS.length} ${t('minijuegos', 'minigames')}</h2><p>${t('Pasa el mouse o mantén presionada una tarjeta para ver cómo se juega.', 'Hover or press and hold a card to see it in action.')}</p></div>
     <ul class="gallery">${GAME_KEYS.map((game) => `<li class="game-tile" tabindex="0">${gameTile(game)}</li>`).join('')}</ul>
   </section>`
 }
@@ -177,7 +178,8 @@ function scoreboard(state: Snapshot) {
 function drawings(state: Snapshot, controls: boolean) {
   const votes = state.round!.result?.votes
   const top = Math.max(0, ...Object.values(votes ?? {}))
-  return `<div class="drawings">${(state.round!.drawings ?? []).map(({ playerId }, index) => {
+  const entries = state.round!.drawings ?? []
+  return `<div class="drawings" data-columns="${Math.max(2, Math.ceil(entries.length / 2))}">${entries.map(({ playerId }, index) => {
     const player = state.players.find(({ id }) => id === playerId)!
     const voted = state.you.voted === playerId
     const own = state.you.id === playerId
@@ -203,12 +205,33 @@ function roundSummary(state: Snapshot) {
 }
 
 function finished(state: Snapshot) {
-  const max = Math.max(...state.players.map(({ score }) => score))
-  const leaders = state.players.filter(({ score }) => score === max)
+  const ranked = [...state.players].sort((a, b) => b.score - a.score)
+  const tiers: { rank: number; score: number; players: PlayerView[] }[] = []
+  for (const [index, player] of ranked.entries()) {
+    const tier = tiers.at(-1)
+    if (tier?.score === player.score) tier.players.push(player)
+    else if (index < 3) tiers.push({ rank: index + 1, score: player.score, players: [player] })
+    else break
+  }
+  const leaders = tiers[0]?.players ?? []
   const names = escape(new Intl.ListFormat(language()).format(leaders.map(({ name }) => name)))
-  const headline = leaders.length === 1 ? t(`¡Ganó ${names}!`, `${names} wins!`) : leaders.length === state.players.length ? t('¡Empate general!', 'Everyone tied!') : t('¡Tenemos un empate!', 'It’s a tie!')
-  return `<section class="stage finish"><div class="stage-center"><span class="game-icon draw feature-icon">${icon('trophy')}</span><h1>${headline}</h1>${leaders.length > 1 && leaders.length < state.players.length ? `<p>${names} ${t('comparten el primer lugar.', 'share first place.')}</p>` : ''}
-    ${state.you.canLead ? `<div class="stage-actions">${action('again', t('Jugar la revancha', 'Play again'), icon('arrow'), state.players.some((player) => !player.online))}${secondary('lobby', t('Volver a la sala', 'Back to the room'))}</div>` : `<p>${t('Quien dirige puede arrancar la revancha desde su celular.', 'The host can start a rematch from their phone.')}</p>`}</div>${scoreboard(state)}</section>`
+  const headline = leaders.length === 1 ? t(`¡Ganó ${names}!`, `${names} wins!`) : leaders.length === ranked.length ? t('¡Empate general!', 'Everyone tied!') : t('¡Empate en primer lugar!', 'A tie for first!')
+  const places = [t('Primer lugar', 'First place'), t('Segundo lugar', 'Second place'), t('Tercer lugar', 'Third place')]
+  const celebration = Array.from({ length: 18 }, (_, index) => {
+    const distance = 30 + (index * 41) % 136
+    return `<i style="--x:${index % 2 ? distance : -distance}px;--y:${-30 - (index * 23) % 105}px;--delay:${index * 13}ms"></i>`
+  }).join('')
+  return `<section class="stage finish" aria-labelledby="victory-title">
+    <div class="victory-intro"><span class="victory-trophy">${icon('trophy')}</span><h1 id="victory-title">${headline}</h1></div>
+    <ol class="podium" data-tiers="${tiers.length}" aria-label="${t('Podio final', 'Final podium')}">${tiers.map(({ rank, score, players }) => `
+      <li class="podium-place" data-rank="${rank}">
+        <div class="podium-contestants">${players.map((player) => `<div class="podium-player">${avatar(player, 'happy')}<strong>${escape(player.name)}</strong></div>`).join('')}</div>
+        <div class="podium-plinth"><span class="podium-rank"><span class="sr-only">${places[rank - 1]}</span><span aria-hidden="true">${rank}</span></span><strong>${score} <small>pts</small></strong></div>
+        ${rank === 1 ? `<span class="victory-confetti" aria-hidden="true">${celebration}</span>` : ''}
+      </li>`).join('')}</ol>
+    <div class="victory-tail">${state.you.canLead ? `<div class="stage-actions">${action('again', t('Jugar la revancha', 'Play again'), icon('arrow'), state.players.some((player) => !player.online))}${secondary('lobby', t('Volver a la sala', 'Back to the room'))}</div>` : `<p>${t('Quien dirige puede arrancar la revancha desde su celular.', 'The host can start a rematch from their phone.')}</p>`}
+    <details class="final-scores"><summary>${t('Marcador completo', 'Full scoreboard')}</summary>${scoreboard(state)}</details></div>
+  </section>`
 }
 
 function hostRound(state: Snapshot) {
@@ -223,19 +246,20 @@ function hostRound(state: Snapshot) {
     return `<li>${avatar(player)} ${escape(player.name)}${clue ? `<strong>«${escape(roomCopy(clue))}»</strong>` : ''}</li>`
   }).join('')}</ol>${action('skip', t('Abrir votación', 'Open voting'), icon('arrow'))}</div>`
   if (state.phase === 'trap') body = `<div class="stage-center trap-stage"><strong class="big-count">${animalProgress(round.cue!.id, round.cue!.total)}</strong><div class="trap-ticket"><span class="game-icon trap">${icon('trap')}</span><h1>${escape(roomCopy(round.cue!.label))}</h1></div><p>${t('Toca en tu teléfono si tiene alas.', 'Tap on your phone if it has wings.')}</p></div>`
-  if (state.phase === 'vote') body = `<div class="stage-center"><h1>${round.game === 'draw' ? t('Elijan su favorito', 'Choose your favorite') : t('¿Quién se infiltró?', 'Who’s the infiltrator?')}</h1><p class="round-progress">${icon(round.game === 'draw' ? 'check' : 'spy')} ${t('Voten desde el teléfono.', 'Vote on your phone.')} <strong data-progress>${fraction(round.voteCount ?? 0, round.eligible ?? 0)} ${t('votos', 'votes')}</strong></p></div>${round.game === 'draw' ? drawings(state, false) : ''}`
+  if (state.phase === 'vote') body = `<div class="${round.game === 'draw' ? 'draw-gallery-heading' : 'stage-center'}"><h1>${round.game === 'draw' ? t('Elijan su favorito', 'Choose your favorite') : t('¿Quién se infiltró?', 'Who’s the infiltrator?')}</h1><p class="round-progress">${icon(round.game === 'draw' ? 'check' : 'spy')} ${t('Voten desde el teléfono.', 'Vote on your phone.')} <strong data-progress>${fraction(round.voteCount ?? 0, round.eligible ?? 0)} ${t('votos', 'votes')}</strong></p></div>${round.game === 'draw' ? drawings(state, false) : ''}`
   if (state.phase === 'show' || state.phase === 'play' || state.phase === 'reveal') body = hostStep(state)
   if (state.phase === 'live') body = `<div class="live-wrap"><canvas id="live-canvas" width="1600" height="900" role="img" aria-label="${t('Pista de', 'Arena for')} ${game.name}"></canvas><div><ol class="live-legend" id="live-legend" aria-label="${t('Marcador en vivo', 'Live scoreboard')}"></ol>${round.game === 'sumo' ? '<p id="live-event" class="live-event" role="status"></p>' : ''}</div></div>`
-  if (state.phase === 'result') body = `<div class="result-grid"><div><h1>${t('Resultado de la ronda', 'Round results')}</h1>${roundSummary(state)}<p>${nextRoundCopy(round)}</p></div>${scoreboard(state)}</div>${round.game === 'draw' && round.drawings!.length ? drawings(state, false) : ''}`
+  if (state.phase === 'result') body = `<div class="result-grid"><div><h1>${t('Resultado de la ronda', 'Round results')}</h1>${roundSummary(state)}<p>${nextRoundCopy(round)}</p>${round.game === 'draw' && round.drawings?.length ? drawings(state, false) : ''}</div>${scoreboard(state)}</div>`
   return `<section class="stage stage-${state.phase} game-${round.game}"><header class="stage-header"><span>${roundText(state)} <span aria-hidden="true">·</span> ${game.name}</span>${state.phase === 'intro' ? '' : timer(state)}</header>${body}</section>`
 }
 
-function drawPad() {
+function drawPad(prompt: string) {
   const names = language() === 'es' ? ['Tinta', 'Violeta', 'Rosa', 'Verde', 'Naranja', 'Azul'] : ['Ink', 'Purple', 'Pink', 'Green', 'Orange', 'Blue']
   const undo = t('Deshacer trazo', 'Undo stroke')
-  return `<div class="pad"><canvas id="pad" width="720" height="450" aria-label="${t('Lienzo para dibujar', 'Drawing canvas')}"></canvas>
+  return `<div class="pad"><div class="pad-prompt"><h1>${escape(roomCopy(prompt))}</h1></div>
+    <canvas id="pad" width="720" height="450" aria-label="${t('Lienzo para dibujar', 'Drawing canvas')}"></canvas>
     <div class="pad-tools"><div class="pad-controls"><div class="inks" aria-label="${t('Colores', 'Colors')}">${INK.map((color, index) => `<button class="ink" data-ui="ink" data-id="${index}" style="--ink:${color}" aria-label="${names[index]}" aria-pressed="false"></button>`).join('')}</div>
-    <button class="icon-button" data-ui="undo" aria-label="${undo}" title="${undo}">${icon('undo')}</button><button class="text-button" data-ui="clear">${t('Borrar', 'Clear')}</button></div>
+    <div class="pad-edits"><button class="icon-button" data-ui="undo" aria-label="${undo}" title="${undo}">${icon('undo')}</button><button class="text-button" data-ui="clear">${t('Borrar', 'Clear')}</button></div></div>
     <p id="pad-limit" hidden>${t('Llegaste al límite del lienzo. Deshaz un trazo si necesitas espacio.', 'The canvas is full. Undo a stroke to make room.')}</p>
     ${action('draw', t('Enviar dibujo', 'Submit drawing'), icon('arrow'), true)}</div></div>`
 }
@@ -248,7 +272,7 @@ function playerRound(state: Snapshot) {
     case 'intro': body = `<span class="game-icon ${round.game} feature-icon">${icon(round.game)}</span><h1>${game.name}</h1><p>${roundRule(state)}</p><p class="subtle">${t('La ronda empieza al terminar la cuenta.', 'The round starts when the countdown ends.')}</p>`; break
     case 'draw': body = state.you.submitted
       ? `<span class="game-icon draw feature-icon">${icon('check')}</span><h1>${t('Dibujo enviado', 'Drawing submitted')}</h1><p>${t('Mira la tele para la revelación.', 'Watch the TV for the reveal.')}</p>`
-      : `<h1>${escape(roomCopy(round.prompt!))}</h1><p>${t('Dibuja la consigna y envíala antes de que se acabe el tiempo.', 'Draw the prompt and submit it before time runs out.')}</p>${drawPad()}`; break
+      : drawPad(round.prompt!); break
     case 'clues': body = `<div class="secret-ticket"><p class="secret-label">${icon('spy')} ${t('Tu palabra secreta', 'Your secret word')}</p><h1 class="secret-word">${escape(roomCopy(state.you.word!))}</h1></div><p>${t('Cuando te toque, da una pista en voz alta sin decir la palabra.', 'On your turn, give a clue aloud without saying the word.')}</p>${state.you.canLead ? secondary('skip', t('Ya dieron sus pistas · Abrir votación', 'Clues are done · Open voting')) : ''}`; break
     case 'trap': body = `<p>${animalProgress(round.cue!.id, round.cue!.total)}</p><h1 class="cue-label">${escape(roomCopy(round.cue!.label))}</h1><p>${t('Toca solo si tiene alas.', 'Tap only if it has wings.')}</p><button class="tap-button" data-action="tap" ${state.you.tapped ? 'disabled' : ''}>${icon(state.you.tapped ? 'check' : 'trap')} ${state.you.tapped ? t('Registrado', 'Recorded') : t('¡Tocar!', 'Tap!')}</button>`; break
     case 'vote': body = round.game === 'draw'

@@ -2,6 +2,7 @@ const tileAt = (target: EventTarget | null) => target instanceof Element ? targe
 let active: HTMLElement | null = null
 let touch: { id: number; x: number; y: number; tile: HTMLElement; timer: number; held: boolean } | undefined
 let linger: number | undefined
+let hover: number | undefined
 let suppressClick: { tile: HTMLElement; until: number } | undefined
 
 function hidePreview() {
@@ -28,10 +29,15 @@ function showPreview(tile: HTMLElement) {
 
 document.addEventListener('pointerover', (event) => {
   const tile = tileAt(event.target)
-  if (tile && event.pointerType === 'mouse') showPreview(tile)
+  if (!tile || event.pointerType !== 'mouse' || tile === tileAt(event.relatedTarget)) return
+  clearTimeout(hover)
+  hover = window.setTimeout(() => showPreview(tile), 160)
 })
 document.addEventListener('pointerout', (event) => {
-  if (active && event.pointerType === 'mouse' && tileAt(event.target) === active && tileAt(event.relatedTarget) !== active) hidePreview()
+  const tile = tileAt(event.target)
+  if (!tile || event.pointerType !== 'mouse' || tile === tileAt(event.relatedTarget)) return
+  clearTimeout(hover)
+  if (active === tile) hidePreview()
 })
 document.addEventListener('focusin', (event) => {
   const tile = tileAt(event.target)
@@ -58,7 +64,7 @@ for (const type of ['pointerup', 'pointercancel'] as const) {
     clearTimeout(touch.timer)
     if (touch.held) {
       suppressClick = { tile: touch.tile, until: performance.now() + 600 }
-      linger = window.setTimeout(hidePreview, 1900)
+      linger = window.setTimeout(hidePreview, 5000)
     }
     touch = undefined
   })

@@ -3,6 +3,7 @@ import '@fontsource-variable/dm-sans'
 import './styles.css'
 import './games.css'
 import './controller.css'
+import './victory.css'
 import './previews.ts'
 import QRCode from 'qrcode'
 import { EXTRAS, HATS, ROOM_CODE, gameMode, type Action, type BotLevel, type Game, type Phase, type Playlist, type Role, type Session, type Snapshot } from '../shared/protocol.ts'
@@ -16,12 +17,15 @@ import { changeLanguage, fraction, t } from './i18n.ts'
 import { noticeCopy } from './english.ts'
 
 declare const __JUEGOPARTY_LAN_HOST__: string
+declare const __JUEGOPARTY_VERSION__: string
+declare const __JUEGOPARTY_REVISION__: string
 
 const root = document.querySelector<HTMLElement>('#contenido')!
 const header = document.querySelector<HTMLElement>('#topbar')!
 const network = document.querySelector<HTMLElement>('#connection')!
 const notice = document.querySelector<HTMLElement>('#notice')!
 const pauseStatus = document.querySelector<HTMLElement>('#pause-status')!
+const releaseVersion = document.querySelector<HTMLElement>('#release-version')!
 let state: Snapshot | null = null
 let live: ReturnType<typeof connect> | undefined
 let currentRoute = ''
@@ -35,6 +39,12 @@ let pad: ReturnType<typeof bindPad> | undefined
 let draftKey = ''
 let lastTick = ''
 let soundWasLocked = false
+
+function paintPageLanguage() {
+  document.title = t('JuegoParty · Minijuegos para amigos', 'JuegoParty · Minigames for friends')
+  document.querySelector('.skip-link')!.textContent = t('Saltar al contenido', 'Skip to content')
+  releaseVersion.textContent = `${t('Versión', 'Version')} ${__JUEGOPARTY_VERSION__} · ${__JUEGOPARTY_REVISION__ || 'local'}`
+}
 
 function go(path: string) {
   window.location.hash = path
@@ -553,8 +563,7 @@ document.addEventListener('click', (event) => {
       const fields = form ? new FormData(form) : undefined
       const definition = root.querySelector<HTMLTextAreaElement>('#bluff-text')?.value
       changeLanguage()
-      document.title = t('JuegoParty · Minijuegos para amigos', 'JuegoParty · Minigames for friends')
-      document.querySelector('.skip-link')!.textContent = t('Saltar al contenido', 'Skip to content')
+      paintPageLanguage()
       reconnectStatus((network.dataset.status as 'connecting' | 'live' | 'retrying') ?? 'live')
       if (!notice.hidden && notice.dataset.message) notice.textContent = noticeCopy(notice.dataset.message)
       header.innerHTML = topbar(state, document.body.dataset.view === 'inicio')
@@ -616,6 +625,5 @@ window.setInterval(() => {
   updateClock()
   tick(state, root, (value) => sendAnswer(value), state?.round?.pausedAt ?? Date.now() + clockOffset)
 }, 100)
-document.title = t('JuegoParty · Minijuegos para amigos', 'JuegoParty · Minigames for friends')
-document.querySelector('.skip-link')!.textContent = t('Saltar al contenido', 'Skip to content')
+paintPageLanguage()
 navigate()

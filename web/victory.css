@@ -1,0 +1,73 @@
+.stage.finish {
+  overflow: clip;
+  background: radial-gradient(ellipse at 50% 22%, #6740ae 0, #362078 57%, #271549 100%);
+  color: #fff;
+  padding-block: clamp(1.4rem, 4vw, 3.15rem);
+  text-align: center;
+}
+.victory-intro { position: relative; display: grid; justify-items: center; gap: .75rem; }
+.victory-intro h1 { font-size: clamp(2.4rem, 7vw, 6rem); overflow-wrap: anywhere; }
+.victory-trophy { display: grid; place-items: center; width: clamp(3rem, 8vw, 5.25rem); aspect-ratio: 1; border-radius: 15px; background: var(--lime); color: #281944; font-size: clamp(1.25rem, 3.6vw, 2.4rem); }
+.podium {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1fr);
+  align-items: end;
+  max-width: 52rem;
+  padding: 0;
+  margin: clamp(1.2rem, 4vw, 2.5rem) auto 1.35rem;
+  gap: clamp(.35rem, 1.7vw, 1rem);
+  list-style: none;
+}
+.podium[data-tiers="2"] { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); max-width: 37rem; }
+.podium[data-tiers="1"] { grid-template-columns: minmax(0, 1fr); width: min(100%, 32rem); }
+.podium-place { position: relative; grid-row: 1; min-width: 0; }
+.podium-place[data-rank="1"] { grid-column: 2; z-index: 1; --rise-delay: .62s; }
+.podium-place[data-rank="2"] { grid-column: 1; --rise-delay: .31s; }
+.podium-place[data-rank="3"] { grid-column: 3; --rise-delay: 0s; }
+.podium[data-tiers="1"] .podium-place { grid-column: 1; }
+.podium[data-tiers="2"] .podium-place:not([data-rank="1"]) { grid-column: 1; }
+.podium-contestants { display: flex; flex-wrap: wrap; justify-content: center; gap: .6rem 1rem; margin-bottom: .7rem; }
+.podium-player { display: grid; justify-items: center; align-content: start; gap: .3rem; min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.podium-player .avatar { width: clamp(2.55rem, 8vw, 5.6rem); height: auto; aspect-ratio: 1; padding: .16rem; }
+.podium-player strong { font-size: clamp(.82rem, 2.6vw, 1.4rem); line-height: 1.16; }
+.podium-place[data-rank="1"] .podium-player .avatar { width: clamp(3.35rem, 10vw, 7rem); }
+.podium-place[data-rank="1"] .podium-player strong { color: var(--lime); }
+.podium-plinth {
+  display: grid;
+  align-content: center;
+  min-height: clamp(4rem, 10vw, 6.1rem);
+  border-radius: 15px 15px 4px 4px;
+  padding: .5rem .2rem;
+  gap: .2rem;
+  background: #ffd3b9;
+  color: #3e2150;
+  box-shadow: inset 0 -.45rem 0 #52256a25;
+}
+.podium-place[data-rank="2"] .podium-plinth { min-height: clamp(5rem, 12vw, 7.3rem); background: #e1d9ff; }
+.podium-place[data-rank="1"] .podium-plinth { min-height: clamp(6rem, 15vw, 9.25rem); background: var(--lime); color: var(--ink); }
+.podium-rank { font: 850 clamp(1.95rem, 6vw, 4.05rem)/.94 var(--display); }
+.podium-plinth strong { font: 850 clamp(.86rem, 2vw, 1.4rem)/1.1 var(--display); }
+.podium-plinth small { font-size: .68em; }
+.victory-tail { display: grid; justify-items: center; gap: .9rem; }
+.victory-tail .stage-actions { margin: 0; }
+.victory-tail p { color: #e9ddff; margin: 0; }
+.finish :focus-visible { outline-color: var(--lime); }
+.final-scores { text-align: left; width: min(100%, 34rem); color: var(--ink); }
+.final-scores summary { width: fit-content; margin-inline: auto; padding: .45rem; border-radius: 7px; color: #f1e7ff; font-weight: 750; cursor: pointer; }
+.victory-confetti { position: absolute; inset: 0; pointer-events: none; }
+.victory-confetti i { position: absolute; top: 18%; left: 50%; width: .47rem; height: .85rem; border-radius: 2px; background: var(--lime); opacity: 0; }
+.victory-confetti i:nth-child(3n) { background: #ffa8d3; }
+.victory-confetti i:nth-child(3n + 1) { background: #93dcff; border-radius: 50%; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .finish[data-beat] .victory-intro { animation: podium-rise .52s .64s backwards; }
+  .finish[data-beat] .podium-place { animation: podium-rise .58s var(--rise-delay) cubic-bezier(.16, 1, .3, 1) backwards; }
+  .finish[data-beat] .victory-confetti i { animation: podium-confetti 1.34s calc(.94s + var(--delay)) cubic-bezier(.13, .6, .24, 1) both; }
+  @keyframes podium-rise { from { transform: translateY(2.4rem) scale(.96); opacity: 0; } }
+  @keyframes podium-confetti {
+    from { transform: scale(.4); opacity: 0; }
+    16% { opacity: 1; }
+    58% { transform: translate(var(--x), var(--y)) rotate(210deg); opacity: .9; }
+    to { transform: translate(calc(var(--x) * 1.2), 4rem) rotate(430deg); opacity: 0; }
+  }
+}

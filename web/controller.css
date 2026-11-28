@@ -39,13 +39,17 @@
   .controller-round .order-list,
   .controller-round .vote-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .controller-round .echo-pad { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .controller-round .echo-pad button { aspect-ratio: 1.45; padding: min(18%, 2rem); }
+  .controller-round .echo-pad button { aspect-ratio: 1.45; }
   .count-entry { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); gap: 1rem; align-items: center; }
   .count-entry .keypad { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .controller-round .drawings { grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); }
-  .controller-round .pad { display: grid; grid-template-columns: minmax(0, 1fr) minmax(9rem, .52fr); align-items: center; gap: 1rem; }
-  .controller-round .pad-controls { flex-wrap: wrap; margin-block: 0 .6rem; }
-  .controller-round .inks { flex: 1 0 100%; flex-wrap: wrap; }
+  .controller-round .pad { grid-template-columns: minmax(0, 1fr) minmax(9rem, .45fr); grid-template-areas: 'canvas prompt' 'canvas tools'; grid-template-rows: auto 1fr; align-items: start; gap: .5rem .95rem; }
+  .controller-round .pad #pad { grid-area: canvas; }
+  .controller-round .pad-prompt { grid-area: prompt; }
+  .controller-round .pad-tools { grid-area: tools; }
+  .controller-round .pad-controls { gap: .45rem; }
+  .controller-round .inks { flex: 1 0 100%; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .15rem; }
+  .controller-round .ink { width: 100%; }
   .controller-round.panel-live .live-pad {
     grid-template-areas: 'stick identity action';
     grid-template-columns: minmax(0, 1fr) minmax(8rem, .85fr) minmax(0, 1fr);
@@ -66,7 +70,7 @@
   #contenido:has(.controller-round) { padding-bottom: max(.5rem, env(safe-area-inset-bottom)); }
   .controller-round {
     --panel-space: clamp(.65rem, 1.8dvh, 1rem);
-    min-height: calc(100dvh - 3.55rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    min-height: calc(100dvh - 4.35rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
     width: 100%;
     margin: 0 auto;
     padding: var(--panel-space) clamp(.8rem, 3vw, 1.65rem);
@@ -91,10 +95,12 @@
   .controller-round .digits { font-size: 2.8rem; margin-block: .5rem 0; }
   .controller-round .echo-dots { margin-top: .5rem; }
   .controller-round .echo-pad { margin-block: .55rem 0; }
-  .controller-round .echo-pad button { padding: min(17%, 1rem); max-height: 24dvh; }
+  .controller-round .echo-pad button { max-height: 24dvh; }
   .controller-round .big-figure { width: min(15dvh, 80px); }
-  .controller-round .pad { margin-top: .45rem; }
-  .controller-round .pad #pad { width: min(100%, 52dvh * 1.6); }
+  .controller-round .pad { margin-top: .2rem; }
+  .controller-round .pad #pad { width: min(100%, (100dvh - 7.7rem) * 1.6); }
+  .controller-round .pad-prompt h1 { font-size: clamp(1.15rem, 4.5dvh, 1.7rem); }
+  .controller-round .pad .btn { min-height: 44px; }
   .controller-round .pad-tools .btn { width: 100%; }
   .controller-round.panel-live { display: grid; grid-template-rows: auto 1fr; background: radial-gradient(ellipse at 50% 68%, #f9f5ff 0%, #ede2ff 72%); }
   .controller-round.panel-live .stick { width: clamp(6.9rem, 49dvh, 13rem); max-width: 100%; }
