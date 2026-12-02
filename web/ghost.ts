@@ -95,6 +95,10 @@ const EXTRA_ART: { under?: string; over?: string }[] = [
 
 const inkOf = (color: number) => PLAYER_INK[color % PLAYER_INK.length]
 
+export function ghostWardrobe({ hat, extra }: GhostLook) {
+  return { accessory: EXTRA_ART[extra] ?? {}, hat: HAT_ART[hat] ?? '' }
+}
+
 /** SVG del fantasma. `attrs` permite darle rol, etiqueta o tamaño. */
 export function ghostSvg({ color, hat, extra }: GhostLook, mood: Mood = 'idle', attrs = 'aria-hidden="true"') {
   const ink = inkOf(color)

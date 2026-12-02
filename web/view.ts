@@ -2,10 +2,16 @@ import { BOT_LEVELS, EXTRAS, GAMES, GAME_KEYS, HATS, INK, MAX_PLAYERS, PARTY_ROU
 import landingBaldosas from './assets/landing-baldosas.webp?no-inline'
 import { hideTimer, hostStep, playerStep } from './games.ts'
 import { ghostSvg } from './ghost.ts'
-import { avatar, escape, icon } from './ui.ts'
+import { avatar, escape, icon, showIcon } from './ui.ts'
 import { fraction, language, t } from './i18n.ts'
 import { gameCopy } from './english.ts'
 import { roomCopy } from './english-content.ts'
+import { BrutalButton } from './components/ui/BrutalButton.ts'
+import { BrutalCard } from './components/ui/BrutalCard.ts'
+import { GhostAvatarSVG, ghostColors } from './components/ui/GhostAvatarSVG.ts'
+import { JuanChannelSVG } from './components/ui/JuanChannelSVG.ts'
+import { ReactionBar } from './components/ui/ReactionBar.ts'
+import { TimerPill } from './components/ui/TimerPill.ts'
 
 const COLOR_NAMES = ['lila', 'lima', 'rosa', 'azul', 'durazno', 'turquesa', 'malva', 'dorado']
 const ENGLISH_COLORS = ['lilac', 'lime', 'pink', 'blue', 'peach', 'turquoise', 'mauve', 'gold']
@@ -21,13 +27,22 @@ function ghostName(player: PlayerView) {
 export { escape, icon }
 
 const roundText = (state: Snapshot) => t(`Ronda ${state.round!.number} de ${state.round!.total}`, `Round ${state.round!.number} of ${state.round!.total}`)
-const timer = (state: Snapshot) => state.round?.endsAt && !hideTimer(state) && state.phase !== 'live' ? `<span class="timer" data-clock aria-label="${t('Tiempo restante', 'Time remaining')}">–</span>` : ''
+const timer = (state: Snapshot, shell = false) => {
+  if (!state.round?.endsAt || hideTimer(state) || state.phase === 'live') return ''
+  const label = t('Tiempo restante', 'Time remaining')
+  return shell ? TimerPill(label) : `<span class="timer" data-clock aria-label="${label}">–</span>`
+}
 const voteCountCopy = (count: number) => t(`${count} ${count === 1 ? 'voto' : 'votos'}`, `${count} ${count === 1 ? 'vote' : 'votes'}`)
 const playerStatus = (player: PlayerView) => player.bot ? botLabel(player.bot) : !player.online ? t('Sin conexión', 'Offline') : player.ready ? t('Listo', 'Ready') : t('En línea', 'Online')
 const nextRoundCopy = (round: NonNullable<Snapshot['round']>) => round.number === round.total ? t('Se viene el marcador final.', 'The final scoreboard is next.') : t('La siguiente ronda empieza en breve.', 'The next round starts shortly.')
 const animalProgress = (id: number, total: number) => t(`Animal ${id + 1} de ${total}`, `Animal ${id + 1} of ${total}`)
 const action = (type: string, label: string, after = '', disabled = false) => `<button class="btn btn-primary" data-action="${type}" ${disabled ? 'disabled' : ''}>${label}${after}</button>`
 const secondary = (type: string, label: string) => `<button class="btn btn-outline" data-action="${type}">${label}</button>`
+const showAction = (type: string, content: string, disabled = false) => BrutalButton(content, { attributes: `data-action="${type}" ${disabled ? 'disabled' : ''}` })
+const showSecondary = (type: string, content: string) => BrutalButton(content, { tone: 'light', attributes: `data-action="${type}"` })
+const showAvatar = (player: PlayerView, expression: 'idle' | 'happy' = 'idle') => GhostAvatarSVG({
+  color: ghostColors[player.color] ?? ghostColors[0], expression, wardrobe: player,
+})
 const playlistName = (state: Snapshot) => state.playlist === 'party' ? t('Party rápido', 'Quick Party')
   : state.playlist === 'custom' ? t(`${state.selection?.length ?? 0} minijuegos elegidos`, `${state.selection?.length ?? 0} minigames selected`)
     : gameCopy(state.playlist).name
@@ -40,7 +55,9 @@ function roundRule(state: Snapshot) {
 }
 
 export function topbar(state: Snapshot | null, home: boolean) {
-  return `<a class="brand" href="#inicio" aria-label="${t('JuegoParty, inicio', 'JuegoParty, home')}"><span class="brand-mark">${icon('spark')}</span>Juego<span>Party</span></a>
+  const brand = home ? '<span class="brand-mark">' + icon('spark') + '</span>Juego<span>Party</span>'
+    : `<span class="brand-mark">${showIcon('tv')}</span><span class="gh-brand-name">The Ghosthouse <b>Show</b></span>`
+  return `<a class="brand" href="#inicio" aria-label="${t('Volver al inicio', 'Back to home')}">${brand}</a>
     <div class="top-actions${state?.you.role === 'player' ? ' player-tools' : ''}">
     ${home ? `<nav class="home-nav" aria-label="${t('Portada', 'Home')}"><button class="text-button help-link" data-ui="help" data-id="como">${t('Minijuegos', 'Games')}</button><button class="text-button help-link home-how-link" data-ui="help" data-id="como-jugar">${t('Cómo jugar', 'How to play')}</button></nav>` : ''}
     ${state?.you.role === 'host' ? `<button class="text-button pause-toggle" data-action="pause" hidden></button><button class="text-button sound-toggle" data-ui="sound"></button>` : ''}
@@ -59,8 +76,8 @@ function gameTile(game: Game, position?: number) {
   const file = `${language() === 'en' ? 'en-' : ''}${game}`
   const catalogPoster = position === undefined ? catalogPosters[`./assets/catalog/${file}.webp`] ?? catalogPosters[`./assets/catalog/${game}.webp`] : undefined
   const poster = posters[`./assets/previews/${file}.webp`] ?? catalogPoster
-  return `<span class="tile-media ${game}">${poster ? `<img class="tile-poster" src="${poster}" alt="" loading="lazy" width="352" height="198" draggable="false">` : `<span class="game-icon ${game}">${icon(game)}</span>`}<span class="preview-layer" data-preview="${previews[`./assets/previews/${file}.gif`] ?? ''}" aria-hidden="true"></span>
-    ${position === undefined ? '' : `<span class="tile-check">${position ? `${icon('check')} ${position}` : icon('plus')}</span>`}</span>
+  return `<span class="tile-media ${game}">${poster ? `<img class="tile-poster" src="${poster}" alt="" loading="lazy" width="352" height="198" draggable="false">` : `<span class="game-icon ${game}">${position === undefined ? icon(game) : showIcon(game)}</span>`}<span class="preview-layer" data-preview="${previews[`./assets/previews/${file}.gif`] ?? ''}" aria-hidden="true"></span>
+    ${position === undefined ? '' : `<span class="tile-check">${position ? `${showIcon('check')} ${position}` : showIcon('plus')}</span>`}</span>
     <span class="tile-copy"><strong>${copy.name}</strong><small>${copy.label} · ${t('desde', 'from')} ${GAMES[game].minPlayers}</small></span>`
 }
 
@@ -151,9 +168,9 @@ export function home(filter: string = 'all') {
 }
 
 export function joinForm(code: string) {
-  return `<section class="join-panel">
-    <a class="back-link" href="#inicio">${icon('back')} ${t('Volver al inicio', 'Back to home')}</a>
-    <span class="game-icon spy feature-icon" aria-hidden="true">${icon('phone')}</span>
+  return BrutalCard(`
+    <a class="back-link" href="#inicio">${showIcon('back')} ${t('Volver al inicio', 'Back to home')}</a>
+    <span class="gh-feature">${showIcon('phone')}</span>
     <h1>${t('Entra a la sala', 'Join the room')}</h1>
     <p>${t('Usa el código de la tele y escoge un apodo.', 'Enter the code from the TV and choose a nickname.')}</p>
     <form id="join-form">
@@ -161,13 +178,17 @@ export function joinForm(code: string) {
       <input id="room-code" name="code" placeholder="ABCDE" maxlength="5" required autocomplete="off" autocapitalize="characters" spellcheck="false" value="${escape(code)}" />
       <label for="nickname">${t('Tu apodo', 'Your nickname')}</label>
       <input id="nickname" name="name" placeholder="${t('Escribe tu apodo', 'Enter your nickname')}" maxlength="36" required autocomplete="nickname" />
-      <button class="btn btn-primary" type="submit">${t('Entrar', 'Join')} ${icon('arrow')}</button>
+      ${BrutalButton(`${t('Entrar', 'Join')} ${showIcon('arrow')}`, { type: 'submit' })}
     </form>
-  </section>`
+  `, { tone: 'light', className: 'join-panel gh-screen gh-join' })
 }
 
 export function waiting() {
-  return `<section class="join-panel" aria-busy="true"><h1>${t('Abriendo la sala…', 'Opening the room…')}</h1><p>${t('Conectando con la partida.', 'Connecting to the game.')}</p><a class="back-link" href="#inicio">${t('Volver al inicio', 'Back to home')}</a></section>`
+  return BrutalCard(`${JuanChannelSVG({ expression: 'impaciente' })}<div><h1>${t('Abriendo la sala…', 'Opening the room…')}</h1>
+    <p>${t('Conectando con la partida.', 'Connecting to the game.')}</p>
+    <a class="back-link" href="#inicio">${showIcon('back')} ${t('Volver al inicio', 'Back to home')}</a></div>`, {
+    className: 'gh-screen gh-await', attributes: 'aria-busy="true"',
+  })
 }
 
 function matchSetup(state: Snapshot) {
@@ -183,14 +204,14 @@ function matchSetup(state: Snapshot) {
   return `<div class="match-setup">
     <div class="match-heading"><h3>${t('Minijuegos', 'Minigames')}</h3><span class="ready-count">${t(`${ready} de ${connected.length} listos`, `${ready} of ${connected.length} ready`)}</span></div>
     <p class="gallery-help">${t('Marca tus juegos en el orden en que quieran jugarlos.', 'Pick games in the order you want to play them.')}</p>
-    <button class="game-choice quick-party" data-action="playlist" data-id="party" aria-pressed="${state.playlist === 'party'}">${icon('spark')}<span>${t('Party rápido', 'Quick Party')}<small>${t(`${PARTY_ROUNDS} rondas al azar`, `${PARTY_ROUNDS} random rounds`)}</small></span></button>
+    ${BrutalButton(`${showIcon('spark')}<span>${t('Party rápido', 'Quick Party')}<small>${t(`${PARTY_ROUNDS} rondas al azar`, `${PARTY_ROUNDS} random rounds`)}</small></span>`, { tone: 'light', className: 'gh-quick', attributes: `data-action="playlist" data-id="party" aria-pressed="${state.playlist === 'party'}"` })}
     <div class="gallery selectable-gallery" role="group" aria-label="${t('Seleccionar minijuegos', 'Select minigames')}">
       ${GAME_KEYS.map((game) => {
         const position = selected.indexOf(game) + 1
         return `<button class="game-tile" data-action="selection" data-id="${game}" aria-pressed="${position > 0}">${gameTile(game, position)}</button>`
       }).join('')}
     </div>
-    <div class="match-start">${action('start', empty ? t('Elige un minijuego', 'Select a minigame') : start, icon('play'), Boolean(needed || offline || empty))}${status ? `<p class="start-status">${status}</p>` : ''}</div>
+    <div class="match-start">${showAction('start', `${empty ? t('Elige un minijuego', 'Select a minigame') : start} ${showIcon('play')}`, Boolean(needed || offline || empty))}${status ? `<p class="start-status">${status}</p>` : ''}</div>
   </div>`
 }
 
@@ -200,27 +221,36 @@ function botSettings(state: Snapshot) {
   return `<fieldset class="bot-settings"><legend>${t('Bots', 'Bots')}</legend>
     <label>${t('Cantidad', 'Number')}<select data-bot-count>${Array.from({ length: available + 1 }, (_, count) => `<option value="${count}" ${count === bots.length ? 'selected' : ''}>${count}</option>`).join('')}</select></label>
     <label>${t('Dificultad', 'Difficulty')}<select data-bot-level>${BOT_LEVELS.map((level) => `<option value="${level}" ${level === (state.botDifficulty ?? bots[0]?.bot ?? 'normal') ? 'selected' : ''}>${botLabel(level)}</option>`).join('')}</select></label>
-    ${secondary('bots', t('Aplicar', 'Apply'))}</fieldset>`
+    ${showSecondary('bots', t('Aplicar', 'Apply'))}</fieldset>`
 }
 
 function lobbyHost(state: Snapshot, invite: URL | null) {
   const count = state.players.filter((player) => player.online).length
-  return `<section class="lobby-grid">
-    <div class="invite">
-      <h1>${invite ? t('Escanea para jugar', 'Scan to play') : t('Código de la sala', 'Room code')}</h1>
-      ${invite ? `<p>${t('Abre la cámara de tu teléfono.', 'Open your phone’s camera.')}</p><div class="qr-wrap" id="room-qr" aria-label="${t('Código QR para entrar', 'QR code to join')}"></div><p>${t('O entra con el código', 'Or join with the code')}</p>` : ''}
-      <strong class="invite-code">${state.code}</strong>
-      <div class="invite-actions">${invite ? `<button class="btn btn-on-purple" data-ui="copy">${icon('copy')} ${t('Copiar enlace', 'Copy link')}</button>` : ''}<a class="btn btn-on-purple" href="#entrar/${state.code}" target="_blank" rel="noopener">${icon('phone')} ${t('Abrir control', 'Open controller')}</a></div>
+  return `<section class="gh-screen gh-lobby">
+    ${BrutalCard(`
+      <div class="gh-lobby-hero">
+        <h1>The<br>Ghosthouse <span>Show</span></h1>
+        <figure class="gh-host-art">${JuanChannelSVG({ expression: count > 1 ? 'burlon' : 'picaro' })}<figcaption>Juan Channel</figcaption></figure>
+      </div>
+      <div class="gh-tune-in">
+        ${invite ? `<div class="qr-wrap" id="room-qr" aria-label="${t('Código QR para entrar', 'QR code to join')}"></div>` : ''}
+        <div class="gh-join-meta">
+          <h2>${invite ? t('Escanea para jugar', 'Scan to play') : t('Entra con el código', 'Join by code')}</h2>
+          <span class="gh-code-label">${t('Código de sala', 'Room code')}</span>
+          <strong class="gh-room-code">${state.code}</strong>
+          <div class="invite-actions">${invite ? BrutalButton(`${showIcon('copy')} ${t('Copiar enlace', 'Copy link')}`, { tone: 'light', attributes: 'data-ui="copy"' }) : ''}<a class="gh-button gh-button--light" href="#entrar/${state.code}" target="_blank" rel="noopener">${showIcon('phone')} ${t('Abrir control', 'Open controller')}</a></div>
+        </div>
+      </div>
       ${invite && invite.origin !== location.origin ? `<small class="lan-help">${t('También puedes abrir', 'You can also open')} <a href="${escape(invite.href)}" target="_blank" rel="noopener">${escape(invite.host)}</a> ${t('desde la misma Wi‑Fi.', 'on the same Wi‑Fi network.')}</small>` : ''}
       ${!invite ? `<small class="lan-help">${t('Para mostrar un QR que funcione en otros dispositivos, abre el juego con la dirección de red que aparece en la terminal.', 'Open the network address shown in the terminal to display a QR code other devices can use.')}</small>` : ''}
-    </div>
-    <div class="lobby-roster">
+    `, { tag: 'div', className: 'gh-invite' })}
+    ${BrutalCard(`
       <div class="lobby-heading"><div><h2>${t('La sala', 'The room')}</h2>${leaderName(state)}</div><span class="lobby-count">${count}<small> / ${MAX_PLAYERS}</small></span></div>
-      <ul class="roster">${state.players.map((player) => `<li id="roster-${player.id}">${avatar(player, player.ready ? 'happy' : 'idle')}<span class="player-name">${escape(player.name)}</span><span class="player-status ${player.online && player.ready ? 'is-ready' : ''}">${playerStatus(player)}</span><button class="icon-button" data-action="remove" data-id="${player.id}" aria-label="${t('Quitar a', 'Remove')} ${escape(player.name)}" title="${t('Quitar jugador', 'Remove player')}">${icon('close')}</button></li>`).join('')}
+      <ul class="roster">${state.players.map((player) => `<li id="roster-${player.id}">${showAvatar(player, player.ready ? 'happy' : 'idle')}<span class="player-name">${escape(player.name)}</span><span class="player-status ${player.online && player.ready ? 'is-ready' : ''}">${playerStatus(player)}</span>${BrutalButton(showIcon('close'), { tone: 'light', className: 'gh-icon-button', attributes: `data-action="remove" data-id="${player.id}" aria-label="${t('Quitar a', 'Remove')} ${escape(player.name)}"` })}</li>`).join('')}
       ${state.players.length === 0 ? `<li class="empty-roster">${t('Los jugadores aparecen aquí al entrar.', 'Players appear here when they join.')}</li>` : ''}</ul>
-      ${botSettings(state)}
       ${matchSetup(state)}
-    </div>
+      ${botSettings(state)}
+    `, { tag: 'div', className: 'lobby-roster gh-lobby-roster' })}
   </section>`
 }
 
@@ -235,7 +265,7 @@ function scoreboard(state: Snapshot) {
   const mood = (player: PlayerView) => best > 0 && player.score === best ? 'happy' : 'idle'
   return `<ol class="scoreboard">${ranked.map((player) => {
     const trap = state.round?.result?.trapStats?.[player.id]
-    return `<li>${avatar(player, mood(player))}<span class="player-name">${escape(player.name)}${trap ? `<small>${trap.hits} ${trap.hits === 1 ? t('acierto', 'hit') : t('aciertos', 'hits')} · ${trap.misses} ${trap.misses === 1 ? t('toque en falso', 'false tap') : t('toques en falso', 'false taps')}</small>` : ''}</span>${state.round?.result ? `<span class="score-delta">+${state.round.result.points[player.id] ?? 0}</span>` : ''}<strong>${player.score}<small> pts</small></strong></li>`
+    return `<li>${showAvatar(player, mood(player))}<span class="player-name">${escape(player.name)}${trap ? `<small>${trap.hits} ${trap.hits === 1 ? t('acierto', 'hit') : t('aciertos', 'hits')} · ${trap.misses} ${trap.misses === 1 ? t('toque en falso', 'false tap') : t('toques en falso', 'false taps')}</small>` : ''}</span>${state.round?.result ? `<span class="score-delta">+${state.round.result.points[player.id] ?? 0}</span>` : ''}<strong>${player.score}<small> pts</small></strong></li>`
   }).join('')}</ol>`
 }
 
@@ -261,7 +291,7 @@ function roundSummary(state: Snapshot) {
   if (round.game === 'spy' && round.result?.spyId) {
     const spy = state.players.find(({ id }) => id === round.result!.spyId)!
     const [usual, secret] = round.result.words!
-    return `<div class="spy-reveal">${avatar(spy)}<p><strong>${escape(spy.name)}</strong> ${t('era el infiltrado. Las palabras eran', 'was the infiltrator. The words were')} <strong>${escape(roomCopy(usual))}</strong> ${t('y', 'and')} <strong>${escape(roomCopy(secret))}</strong>.</p></div>`
+    return `<div class="spy-reveal">${showAvatar(spy)}<p><strong>${escape(spy.name)}</strong> ${t('era el infiltrado. Las palabras eran', 'was the infiltrator. The words were')} <strong>${escape(roomCopy(usual))}</strong> ${t('y', 'and')} <strong>${escape(roomCopy(secret))}</strong>.</p></div>`
   }
   if (round.game === 'draw' && state.players.length === 2) return `<p>${t('Cada dibujo enviado suma 100 puntos.', 'Each submitted drawing earns 100 points.')}</p>`
   if (round.game === 'draw' && (round.drawings?.length ?? 0) < 2) return `<p>${t('Hacían falta dos dibujos para votar.', 'At least two drawings were needed to vote.')}</p>`
@@ -269,6 +299,7 @@ function roundSummary(state: Snapshot) {
 }
 
 function finished(state: Snapshot) {
+  const host = state.you.role === 'host'
   const ranked = [...state.players].sort((a, b) => b.score - a.score)
   const tiers: { rank: number; score: number; players: PlayerView[] }[] = []
   for (const [index, player] of ranked.entries()) {
@@ -281,20 +312,19 @@ function finished(state: Snapshot) {
   const names = escape(new Intl.ListFormat(language()).format(leaders.map(({ name }) => name)))
   const headline = leaders.length === 1 ? t(`¡Ganó ${names}!`, `${names} wins!`) : leaders.length === ranked.length ? t('¡Empate general!', 'Everyone tied!') : t('¡Empate en primer lugar!', 'A tie for first!')
   const places = [t('Primer lugar', 'First place'), t('Segundo lugar', 'Second place'), t('Tercer lugar', 'Third place')]
-  const celebration = Array.from({ length: 18 }, (_, index) => {
-    const distance = 30 + (index * 41) % 136
-    return `<i style="--x:${index % 2 ? distance : -distance}px;--y:${-30 - (index * 23) % 105}px;--delay:${index * 13}ms"></i>`
-  }).join('')
-  return `<section class="stage finish" aria-labelledby="victory-title">
-    <div class="victory-intro"><span class="victory-trophy">${icon('trophy')}</span><h1 id="victory-title">${headline}</h1></div>
+  return `<section class="gh-screen gh-finish" aria-labelledby="victory-title">
+    <div class="gh-reaction-content">
+    <div class="gh-finish-heading"><span class="gh-feature gh-crown">${showIcon('throne')}</span><h1 id="victory-title">${headline}</h1>${host ? JuanChannelSVG({ expression: 'celebrando' }) : ''}</div>
+    ${host ? '' : `<p class="gh-watch-call">${t('MIRA LA TELE', 'WATCH THE TV')}</p>`}
     <ol class="podium" data-tiers="${tiers.length}" aria-label="${t('Podio final', 'Final podium')}">${tiers.map(({ rank, score, players }) => `
       <li class="podium-place" data-rank="${rank}">
-        <div class="podium-contestants">${players.map((player) => `<div class="podium-player">${avatar(player, 'happy')}<strong>${escape(player.name)}</strong></div>`).join('')}</div>
+        <div class="podium-contestants">${players.map((player) => `<div class="podium-player">${showAvatar(player, 'happy')}<strong>${escape(player.name)}</strong></div>`).join('')}</div>
         <div class="podium-plinth"><span class="podium-rank"><span class="sr-only">${places[rank - 1]}</span><span aria-hidden="true">${rank}</span></span><strong>${score} <small>pts</small></strong></div>
-        ${rank === 1 ? `<span class="victory-confetti" aria-hidden="true">${celebration}</span>` : ''}
       </li>`).join('')}</ol>
-    <div class="victory-tail">${state.you.canLead ? `<div class="stage-actions">${action('again', t('Jugar la revancha', 'Play again'), icon('arrow'), state.players.some((player) => !player.online))}${secondary('lobby', t('Volver a la sala', 'Back to the room'))}</div>` : `<p>${t('Quien dirige puede arrancar la revancha desde su celular.', 'The host can start a rematch from their phone.')}</p>`}
+    <div class="victory-tail">${state.you.canLead ? `<div class="stage-actions">${showAction('again', `${t('Jugar la revancha', 'Play again')} ${showIcon('arrow')}`, state.players.some((player) => !player.online))}${showSecondary('lobby', t('Volver a la sala', 'Back to the room'))}</div>` : `<p>${t('Quien dirige puede arrancar la revancha desde su celular.', 'The host can start a rematch from their phone.')}</p>`}
     <details class="final-scores"><summary>${t('Marcador completo', 'Full scoreboard')}</summary>${scoreboard(state)}</details></div>
+    </div>
+    ${host ? '' : ReactionBar()}
   </section>`
 }
 
@@ -317,16 +347,65 @@ function whoRound(state: Snapshot) {
   const results = !best ? `<p>${t('No hubo votos.', 'Nobody voted.')}</p>`
     : `<ul class="who-results">${sorted.map((player) => {
       const votes = tally[player.id] ?? 0
-      return `<li${votes === best ? ' class="who-most-voted"' : ''}>${avatar(player, votes === best ? 'happy' : 'idle')}<strong>${escape(player.name)}</strong><span>${votes} ${votes === 1 ? t('voto', 'vote') : t('votos', 'votes')}</span></li>`
+      return `<li${votes === best ? ' class="who-most-voted"' : ''}>${showAvatar(player, votes === best ? 'happy' : 'idle')}<strong>${escape(player.name)}</strong><span>${votes} ${votes === 1 ? t('voto', 'vote') : t('votos', 'votes')}</span></li>`
     }).join('')}</ul>`
   return `<div class="${host ? 'stage-center ' : ''}who-stage">${title}${results}</div>`
+}
+
+function showHeader(state: Snapshot) {
+  const round = state.round!
+  const heading = round.who ? t('¿Quién del grupo?', 'Who in the group?')
+    : `${roundText(state)} <span aria-hidden="true">·</span> ${gameCopy(round.game).name}`
+  return `<header class="gh-stage-header"><span>${heading}</span>${timer(state, true)}</header>`
+}
+
+function instructions(state: Snapshot) {
+  const game = state.round!.game
+  const host = state.you.role === 'host'
+  return BrutalCard(`${showHeader(state)}<div class="gh-intro-layout">
+    <div>${JuanChannelSVG({ expression: 'sorprendido' })}</div>
+    <article class="gh-rule">
+      <span class="gh-feature">${showIcon(game)}</span>
+      <h1>${gameCopy(game).name}</h1>
+      <p>${roundRule(state)}</p>
+      <p class="gh-rule-note">${host ? t('La ronda empieza al terminar la cuenta.', 'The round starts when the countdown ends.')
+        : t('Mira la tele cuando termine la cuenta.', 'Watch the TV when the countdown ends.')}</p>
+    </article>
+  </div>`, { className: 'gh-screen gh-intro' })
+}
+
+function watchTV(state: Snapshot, detail: string, after = '') {
+  return BrutalCard(`${showHeader(state)}<div class="gh-reaction-content"><div class="gh-watch-layout">
+    ${JuanChannelSVG({ expression: 'impaciente' })}
+    <div><h1>${t('MIRA LA TELE', 'WATCH THE TV')}</h1>${detail}</div>
+  </div>${after}</div>${ReactionBar()}`, { className: 'gh-screen gh-watch' })
+}
+
+function roundResults(state: Snapshot) {
+  const round = state.round!
+  const host = state.you.role === 'host'
+  return BrutalCard(`${showHeader(state)}<div class="gh-reaction-content"><div class="gh-result-layout">
+    <div class="gh-result-heading">
+      ${host ? JuanChannelSVG({ expression: 'celebrando' }) : `<p class="gh-watch-call">${t('MIRA LA TELE', 'WATCH THE TV')}</p>`}
+      <h1>${t('Resultado de la ronda', 'Round results')}</h1>
+      ${roundSummary(state)}<p>${nextRoundCopy(round)}</p>
+      ${host && round.game === 'draw' && round.drawings?.length ? drawings(state, false) : ''}
+    </div>${scoreboard(state)}
+  </div></div>${host ? '' : ReactionBar()}`, { className: 'gh-screen gh-results' })
+}
+
+function intermissionReveal(state: Snapshot) {
+  const host = state.you.role === 'host'
+  return BrutalCard(`${showHeader(state)}<div class="gh-reaction-content"><div class="gh-intermission-layout">
+    ${host ? JuanChannelSVG({ expression: 'burlon' }) : `<p class="gh-watch-call">${t('MIRA LA TELE', 'WATCH THE TV')}</p>`}
+    ${whoRound(state)}
+  </div></div>${host ? '' : ReactionBar()}`, { className: 'gh-screen gh-intermission' })
 }
 
 function hostRound(state: Snapshot) {
   const round = state.round!
   const game = gameCopy(round.game)
   let body = ''
-  if (state.phase === 'intro') body = `<div class="stage-center"><span class="game-icon ${round.game} feature-icon">${icon(round.game)}</span><h1>${game.name}</h1><p>${roundRule(state)}</p><div class="countdown">${t('Empieza en', 'Starts in')} ${timer(state)}</div></div>`
   if (state.phase === 'draw') body = `<div class="stage-center"><span class="game-icon draw feature-icon">${icon('draw')}</span><h1>${t('¡A dibujar!', 'Time to draw!')}</h1><p>${escape(roomCopy(round.prompt!))}</p><span class="big-count round-progress">${icon('draw')} <strong data-progress>${fraction(round.drawingCount ?? 0, state.players.length)}</strong> ${t('dibujos enviados', 'drawings submitted')}</span></div>`
   if (state.phase === 'clues') body = `<div class="stage-center"><h1>${t('Den sus pistas', 'Give your clues')}</h1><p>${t('Una pista por persona, en este orden.', 'One clue per player, in this order.')}</p><ol class="clue-order">${round.clueOrder!.map((id) => {
     const player = state.players.find((entry) => entry.id === id)!
@@ -337,10 +416,9 @@ function hostRound(state: Snapshot) {
   if (state.phase === 'vote') body = `<div class="${round.game === 'draw' ? 'draw-gallery-heading' : 'stage-center'}"><h1>${round.game === 'draw' ? t('Elijan su favorito', 'Choose your favorite') : t('¿Quién se infiltró?', 'Who’s the infiltrator?')}</h1><p class="round-progress">${icon(round.game === 'draw' ? 'check' : 'spy')} ${t('Voten desde el teléfono.', 'Vote on your phone.')} <strong data-progress>${fraction(round.voteCount ?? 0, round.eligible ?? 0)} ${t('votos', 'votes')}</strong></p></div>${round.game === 'draw' ? drawings(state, false) : ''}`
   if (state.phase === 'show' || state.phase === 'play' || state.phase === 'reveal') body = hostStep(state)
   if (state.phase === 'live') body = `<div class="live-wrap"><canvas id="live-canvas" width="1600" height="900" role="img" aria-label="${t('Pista de', 'Arena for')} ${game.name}"></canvas><div><ol class="live-legend" id="live-legend" aria-label="${t('Marcador en vivo', 'Live scoreboard')}"></ol>${round.game === 'sumo' ? '<p id="live-event" class="live-event" role="status"></p>' : ''}</div></div>`
-  if (state.phase === 'result') body = `<div class="result-grid"><div><h1>${t('Resultado de la ronda', 'Round results')}</h1>${roundSummary(state)}<p>${nextRoundCopy(round)}</p>${round.game === 'draw' && round.drawings?.length ? drawings(state, false) : ''}</div>${scoreboard(state)}</div>`
   if (round.who) body = whoRound(state)
   const heading = round.who ? t('¿Quién del grupo?', 'Who in the group?') : `${roundText(state)} <span aria-hidden="true">·</span> ${game.name}`
-  return `<section class="stage stage-${state.phase} game-${round.game}"><header class="stage-header"><span>${heading}</span>${state.phase === 'intro' ? '' : timer(state)}</header>${body}</section>`
+  return `<section class="stage stage-${state.phase} game-${round.game}"><header class="stage-header"><span>${heading}</span>${timer(state)}</header>${body}</section>`
 }
 
 function drawPad(prompt: string) {
@@ -359,17 +437,28 @@ function playerRound(state: Snapshot) {
   const game = gameCopy(round.game)
   let body = ''
   switch (state.phase) {
-    case 'intro': body = `<span class="game-icon ${round.game} feature-icon">${icon(round.game)}</span><h1>${game.name}</h1><p>${roundRule(state)}</p><p class="subtle">${t('La ronda empieza al terminar la cuenta.', 'The round starts when the countdown ends.')}</p>`; break
-    case 'draw': body = state.you.submitted
-      ? `<span class="game-icon draw feature-icon">${icon('check')}</span><h1>${t('Dibujo enviado', 'Drawing submitted')}</h1><p>${t('Mira la tele para la revelación.', 'Watch the TV for the reveal.')}</p>`
-      : drawPad(round.prompt!); break
+    case 'draw':
+      if (state.you.submitted) return watchTV(state, `<p role="status">${t('Dibujo enviado.', 'Drawing submitted.')}</p>`)
+      body = drawPad(round.prompt!)
+      break
     case 'clues': body = `<div class="secret-ticket"><p class="secret-label">${icon('spy')} ${t('Tu palabra secreta', 'Your secret word')}</p><h1 class="secret-word">${escape(roomCopy(state.you.word!))}</h1></div><p>${t('Cuando te toque, da una pista en voz alta sin decir la palabra.', 'On your turn, give a clue aloud without saying the word.')}</p>${state.you.canLead ? secondary('skip', t('Ya dieron sus pistas · Abrir votación', 'Clues are done · Open voting')) : ''}`; break
     case 'trap': body = `<p>${animalProgress(round.cue!.id, round.cue!.total)}</p><h1 class="cue-label">${escape(roomCopy(round.cue!.label))}</h1><p>${t('Toca solo si tiene alas.', 'Tap only if it has wings.')}</p><button class="tap-button" data-action="tap" ${state.you.tapped ? 'disabled' : ''}>${icon(state.you.tapped ? 'check' : 'trap')} ${state.you.tapped ? t('Registrado', 'Recorded') : t('¡Tocar!', 'Tap!')}</button>`; break
-    case 'vote': body = round.game === 'draw'
-      ? `<h1>${t('Vota por tu favorito', 'Vote for your favorite')}</h1><p>${state.you.voted ? t('Voto registrado. Mira la tele para el resultado.', 'Vote recorded. Watch the TV for the result.') : t('Elige un dibujo de otra persona.', 'Pick someone else’s drawing.')}</p>${drawings(state, true)}`
-      : `<h1>${t('¿Quién se infiltró?', 'Who’s the infiltrator?')}</h1><p>${state.you.voted ? t('Voto registrado. Mira la tele para el resultado.', 'Vote recorded. Watch the TV for the result.') : t('Elige a la persona que tenía una palabra distinta.', 'Pick the person who had a different word.')}</p>
-        <div class="vote-list">${state.players.filter(({ id }) => id !== state.you.id).map((player) => `<button data-action="vote" data-id="${player.id}" ${state.you.voted ? 'disabled' : ''}>${avatar(player)} <span>${escape(player.name)}</span>${state.you.voted === player.id ? icon('check') : ''}</button>`).join('')}</div>`; break
-    case 'show': case 'play': case 'reveal': body = playerStep(state); break
+    case 'vote': {
+      const drawing = round.game === 'draw'
+      const choices = drawing ? drawings(state, true)
+        : `<div class="vote-list">${state.players.filter(({ id }) => id !== state.you.id).map((player) => `<button data-action="vote" data-id="${player.id}" ${state.you.voted ? 'disabled' : ''}>${state.you.voted ? showAvatar(player) : avatar(player)} <span>${escape(player.name)}</span>${state.you.voted === player.id ? showIcon('check') : ''}</button>`).join('')}</div>`
+      if (state.you.voted) return watchTV(state, `<p role="status">${t('Voto registrado.', 'Vote recorded.')}</p>`, choices)
+      body = drawing
+        ? `<h1>${t('Vota por tu favorito', 'Vote for your favorite')}</h1><p>${t('Elige un dibujo de otra persona.', 'Pick someone else’s drawing.')}</p>${choices}`
+        : `<h1>${t('¿Quién se infiltró?', 'Who’s the infiltrator?')}</h1><p>${t('Elige a la persona que tenía una palabra distinta.', 'Pick the person who had a different word.')}</p>${choices}`
+      break
+    }
+    case 'show': case 'play': case 'reveal': {
+      body = playerStep(state)
+      if (body.startsWith('<div class="sent">')) return watchTV(state, body)
+      if (state.phase === 'reveal') return watchTV(state, body)
+      break
+    }
     case 'live': {
       const me = state.players.find(({ id }) => id === state.you.id)!
       const move = round.game === 'basket' ? t('Mover a los lados', 'Move sideways') : t('Mover', 'Move')
@@ -384,8 +473,12 @@ function playerRound(state: Snapshot) {
         <button class="live-button" aria-label="${boost}. ${t('También con la barra espaciadora.', 'You can also press Space.')}">${icon(boosts[round.game] ? round.game : 'turbo')}<span>${boost}</span></button></div>`
       break
     }
-    case 'result': body = `<h1>${t('Resultado de la ronda', 'Round results')}</h1>${roundSummary(state)}${scoreboard(state)}<p class="subtle">${nextRoundCopy(round)}</p>`; break
-    case 'whoVote': case 'whoReveal': body = whoRound(state); break
+    case 'whoVote':
+      if (round.who?.ownVote || !round.who?.candidates.includes(state.you.id!)) {
+        return watchTV(state, round.who?.ownVote ? `<p role="status">${t('Voto registrado.', 'Vote recorded.')}</p>` : '')
+      }
+      body = whoRound(state)
+      break
   }
   const heading = round.who ? t('¿Quién del grupo?', 'Who in the group?') : `${roundText(state)} <span aria-hidden="true">·</span> ${game.name}`
   return `<section class="control-panel controller-round panel-${state.phase} game-${round.game}"><header class="stage-header"><span>${heading}</span>${timer(state)}</header><p class="rotate-hint">${icon('rotate')} ${t('Gira el teléfono para jugar en horizontal.', 'Turn your phone sideways to play.')}</p>${body}</section>`
@@ -397,10 +490,10 @@ function closet(player: PlayerView) {
   const extras = language() === 'es' ? EXTRAS : ENGLISH_EXTRAS
   const item = (slot: 'hat' | 'extra', index: number, name: string) => {
     const look = { color: player.color, hat: slot === 'hat' ? index : player.hat, extra: slot === 'extra' ? index : player.extra }
-    return `<button class="closet-item" data-action="look" data-id="${slot}:${index}" aria-pressed="${player[slot] === index}" aria-label="${name}" title="${name}">${ghostSvg(look)}</button>`
+    return `<button class="closet-item" data-action="look" data-id="${slot}:${index}" aria-pressed="${player[slot] === index}" aria-label="${name}" title="${name}">${showAvatar({ ...player, ...look })}</button>`
   }
   return `<section class="closet" aria-labelledby="closet-heading">
-    <div class="closet-heading"><h2 id="closet-heading">${t('Viste a tu fantasma', 'Dress your ghost')}</h2><button class="text-button" data-action="look" data-id="random">${icon('dice')} ${t('Al azar', 'Random')}</button></div>
+    <div class="closet-heading"><h2 id="closet-heading">${t('Viste a tu fantasma', 'Dress your ghost')}</h2>${BrutalButton(`${showIcon('dice')} ${t('Al azar', 'Random')}`, { tone: 'light', attributes: 'data-action="look" data-id="random"' })}</div>
     <p class="closet-label">${t('Gorro', 'Hat')} <strong>${hats[player.hat]}</strong></p>
     <div class="closet-grid" role="group" aria-label="${t('Gorro', 'Hat')}">${hats.map((name, index) => item('hat', index, name)).join('')}</div>
     <p class="closet-label">${t('Accesorio', 'Accessory')} <strong>${extras[player.extra]}</strong></p>
@@ -410,15 +503,23 @@ function closet(player: PlayerView) {
 
 export function roomView(state: Snapshot, invite: URL | null) {
   if (state.phase === 'finished') return finished(state)
+  if (state.phase === 'intro') return instructions(state)
+  if (state.phase === 'result') return roundResults(state)
+  if (state.phase === 'whoReveal') return intermissionReveal(state)
   if (state.phase === 'lobby') {
     if (state.you.role === 'host') return lobbyHost(state, invite)
     const player = state.players.find(({ id }) => id === state.you.id)!
     const mode = state.you.canLead ? `<p>${t('Puedes elegir y empezar la partida desde aquí.', 'Choose and start the game from here.')}</p>` : `<p>${t('Se va a jugar', 'Up next:')} <strong>${playlistName(state)}</strong></p>`
-    return `<section class="control-panel waiting-player"><div class="ghost-hero">${avatar(player, player.ready ? 'happy' : 'idle')}</div><h1>${t(`¡Dentro, ${escape(player.name)}!`, `You’re in, ${escape(player.name)}!`)}</h1>${mode}
-      ${closet(player)}
-      <button class="btn ${player.ready ? 'btn-outline' : 'btn-primary'} ready-button" data-action="ready" aria-pressed="${player.ready}">${icon('check')} ${player.ready ? t('Listo · Cambiar estado', 'Ready · Change status') : t('Estoy listo', 'I’m ready')}</button>
-      <ul class="mini-roster" aria-label="${t('Jugadores en la sala', 'Players in the room')}">${state.players.map((entry) => `<li>${avatar(entry)}<span>${escape(entry.name)}</span><small class="${entry.online && entry.ready ? 'is-ready' : ''}">${playerStatus(entry)}</small>${state.you.canLead && !entry.online ? `<button class="icon-button" data-action="remove" data-id="${entry.id}" aria-label="${t('Quitar a', 'Remove')} ${escape(entry.name)}">${icon('close')}</button>` : ''}</li>`).join('')}</ul>
-      ${state.you.canLead ? matchSetup(state) : leaderName(state)}</section>`
+    return `<section class="gh-screen gh-controller-lobby">
+      ${BrutalCard(`<div class="gh-profile">${showAvatar(player, player.ready ? 'happy' : 'idle')}
+        <div><h1>${t(`¡Dentro, ${escape(player.name)}!`, `You’re in, ${escape(player.name)}!`)}</h1>${mode}
+        ${BrutalButton(`${showIcon('check')} ${player.ready ? t('Listo', 'Ready') : t('Estoy listo', 'I’m ready')}`, {
+          tone: player.ready ? 'light' : 'play', className: 'ready-button',
+          attributes: `data-action="ready" aria-pressed="${player.ready}"`,
+        })}</div></div>
+      <ul class="mini-roster" aria-label="${t('Jugadores en la sala', 'Players in the room')}">${state.players.map((entry) => `<li>${showAvatar(entry, entry.ready ? 'happy' : 'idle')}<span>${escape(entry.name)}</span><small class="${entry.online && entry.ready ? 'is-ready' : ''}">${playerStatus(entry)}</small>${state.you.canLead && !entry.online ? BrutalButton(showIcon('close'), { tone: 'light', className: 'gh-icon-button', attributes: `data-action="remove" data-id="${entry.id}" aria-label="${t('Quitar a', 'Remove')} ${escape(entry.name)}"` }) : ''}</li>`).join('')}</ul>`, { tag: 'div', className: 'gh-controller-profile' })}
+      ${BrutalCard(`${state.you.canLead ? matchSetup(state) : leaderName(state)}${closet(player)}`, { tag: 'div', className: 'gh-controller-controls' })}
+    </section>`
   }
   return state.you.role === 'host' ? hostRound(state) : playerRound(state)
 }

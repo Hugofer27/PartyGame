@@ -1,10 +1,13 @@
 import '@fontsource-variable/bricolage-grotesque'
 import '@fontsource-variable/dm-sans'
+import '@fontsource-variable/plus-jakarta-sans'
+import '@fontsource/space-mono/700.css'
 import './styles.css'
 import './games.css'
 import './controller.css'
 import './victory.css'
 import './landing.css'
+import './index.css'
 import './previews.ts'
 import QRCode from 'qrcode'
 import { EXTRAS, HATS, ROOM_CODE, gameMode, type Action, type BotLevel, type Game, type Phase, type Playlist, type Role, type Session, type Snapshot } from '../shared/protocol.ts'
@@ -13,9 +16,13 @@ import { bindPad, paint, type Draft } from './drawing.ts'
 import { handlePress, handleUi, patchHost, playerFrame, tick } from './games.ts'
 import { mountHost, mountPad, onInput, stopLive, suspendPad, syncLivePause, unmountPad } from './live.ts'
 import { music, onSoundChange, setSound, sfx, soundState, unlock, type Effect, type Track } from './sound.ts'
-import { filterLandingGames, home, icon, joinForm, roomView, topbar, waiting } from './view.ts'
+import { filterLandingGames, home, joinForm, roomView, topbar, waiting } from './view.ts'
 import { changeLanguage, fraction, t } from './i18n.ts'
 import { noticeCopy } from './english.ts'
+import { showColors } from '../tailwind.config.ts'
+import { showIcon } from './ui.ts'
+import { ChannelGlitchTransition } from './components/ui/ChannelGlitchTransition.ts'
+import { previewReaction, showReactionSticker } from './components/ui/ReactionBar.ts'
 
 declare const __JUEGOPARTY_LAN_HOST__: string
 declare const __JUEGOPARTY_VERSION__: string
@@ -27,6 +34,8 @@ const network = document.querySelector<HTMLElement>('#connection')!
 const notice = document.querySelector<HTMLElement>('#notice')!
 const pauseStatus = document.querySelector<HTMLElement>('#pause-status')!
 const releaseVersion = document.querySelector<HTMLElement>('#release-version')!
+const themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')!
+const landingThemeColor = themeColor.content
 let state: Snapshot | null = null
 let live: ReturnType<typeof connect> | undefined
 let currentRoute = ''
@@ -41,6 +50,11 @@ let draftKey = ''
 let lastTick = ''
 let soundWasLocked = false
 let creatingRoom = false
+
+function paintShowTheme(active: boolean) {
+  document.body.classList.toggle('ghosthouse-view', active)
+  themeColor.content = active ? showColors.midnight : landingThemeColor
+}
 
 function paintPageLanguage() {
   document.title = t('JuegoParty · Minijuegos para amigos', 'JuegoParty · Minigames for friends')
@@ -116,6 +130,7 @@ function navigate() {
   const code = rawCode.toUpperCase()
   const validCode = ROOM_CODE.test(code)
   const lobbyLink = page === 'entrar'
+  paintShowTheme(lobbyLink || page === 'tele' || page === 'jugar')
   if (page === 'tele' || page === 'jugar') {
     const role = page === 'tele' ? 'host' : 'player'
     const key = keyFor(role, code)
@@ -207,6 +222,9 @@ function renderRoom(snapshot: Snapshot) {
     return
   }
   const phaseChanged = root.dataset.phase !== snapshot.phase
+  const wasShow = document.body.classList.contains('ghosthouse-view')
+  const gallery = !phaseChanged && root.querySelector<HTMLElement>('.selectable-gallery')
+  const galleryOffset = gallery ? gallery.scrollTop : 0
   const previous = root.querySelector<HTMLElement>(':focus')
   const focusKind = previous?.dataset.action ? 'action' : previous?.dataset.ui ? 'ui' : undefined
   const replacement = focusKind && `[data-${focusKind}="${previous!.dataset[focusKind]}"]${previous!.dataset.id ? `[data-id="${previous!.dataset.id}"]` : ''}`
@@ -220,8 +238,18 @@ function renderRoom(snapshot: Snapshot) {
   root.dataset.phase = snapshot.phase
   const invite = snapshot.you.role === 'host' && snapshot.phase === 'lobby' ? inviteUrl(snapshot.code) : null
   root.innerHTML = roomView(snapshot, invite)
+  const isShow = root.firstElementChild?.classList.contains('gh-screen') ?? false
+  paintShowTheme(isShow)
   lastFrame = frame
-  if (phaseChanged && snapshot.you.role === 'player') window.scrollTo(0, 0)
+  if (phaseChanged && snapshot.you.role === 'host') ChannelGlitchTransition()
+  if (snapshot.you.role === 'player' && (phaseChanged || wasShow !== isShow)) {
+    root.scrollTop = 0
+    window.scrollTo(0, 0)
+  }
+  if (gallery) {
+    const nextGallery = root.querySelector<HTMLElement>('.selectable-gallery')
+    if (nextGallery) nextGallery.scrollTop = galleryOffset
+  }
   if (replacement && !phaseChanged) root.querySelector<HTMLElement>(replacement)?.focus({ preventScroll: true })
   else if (phaseChanged && previous) root.focus({ preventScroll: true })
 
@@ -288,7 +316,7 @@ function inviteUrl(code: string) {
 
 const qrCache = new Map<string, Promise<string>>()
 function showQR(container: Element, link: string) {
-  if (!qrCache.has(link)) qrCache.set(link, QRCode.toDataURL(link, { margin: 4, width: 440, color: { dark: '#211634', light: '#ffffff' } }))
+  if (!qrCache.has(link)) qrCache.set(link, QRCode.toDataURL(link, { margin: 4, width: 440, color: { dark: showColors.ink, light: showColors.ghost } }))
   qrCache.get(link)!.then((src) => {
     if (!container.isConnected) return
     const img = new Image()
@@ -314,7 +342,7 @@ function updateClock() {
   const seconds = Math.max(0, Math.ceil((end - (state?.round?.pausedAt ?? Date.now() + clockOffset)) / 1000))
   const text = `${seconds} s`
   if (clock.textContent !== text) clock.textContent = text
-  clock.classList.toggle('urgent', seconds <= 5 && ['draw', 'clues', 'vote', 'play', 'whoVote'].includes(state!.phase))
+  clock.classList.toggle('urgent', seconds <= 5 && (clock.classList.contains('gh-timer') || ['draw', 'clues', 'vote', 'play', 'whoVote'].includes(state!.phase)))
   const tick = `${state!.round!.id}:${state!.phase}:${state!.round!.step ?? ''}:${seconds}`
   if (state!.round?.pausedAt === undefined && state!.you.role === 'host' && seconds > 0 && seconds <= 3 && tick !== lastTick && ['intro', 'draw', 'clues', 'vote', 'play', 'whoVote'].includes(state!.phase)) {
     lastTick = tick
@@ -368,7 +396,7 @@ function paintSoundButton() {
   const label = status === 'off' ? t('Sin sonido', 'Muted') : status === 'locked' ? t('Activar sonido', 'Enable sound') : t('Sonido', 'Sound')
   button.setAttribute('aria-pressed', String(status === 'on'))
   button.setAttribute('aria-label', status === 'on' ? t('Sonido activado. Tocar para silenciar.', 'Sound on. Tap to mute.') : label)
-  button.innerHTML = `${icon(status === 'off' ? 'mute' : 'sound')} <span>${label}</span>`
+  button.innerHTML = `${showIcon(status === 'off' ? 'mute' : 'sound')} <span>${label}</span>`
 }
 onSoundChange(paintSoundButton)
 
@@ -378,7 +406,7 @@ function paintFullscreenButton() {
   const active = Boolean(document.fullscreenElement)
   const label = active ? t('Salir de pantalla completa', 'Exit fullscreen') : t('Pantalla completa', 'Fullscreen')
   button.setAttribute('aria-label', label)
-  button.innerHTML = `${icon(active ? 'exitFull' : 'full')} <span>${label}</span>`
+  button.innerHTML = `${showIcon(active ? 'exitFull' : 'full')} <span>${label}</span>`
 }
 document.addEventListener('fullscreenchange', paintFullscreenButton)
 
@@ -389,7 +417,7 @@ function paintPauseButton(snapshot: Snapshot) {
   button.hidden = !snapshot.round
   const label = paused ? t('Reanudar', 'Resume') : t('Pausa', 'Pause')
   button.setAttribute('aria-label', label)
-  button.innerHTML = `${icon(paused ? 'play' : 'pause')} <span>${label}</span>`
+  button.innerHTML = `${showIcon(paused ? 'play' : 'pause')} <span>${label}</span>`
 }
 
 async function toggleFullscreen() {
@@ -605,6 +633,12 @@ document.addEventListener('click', (event) => {
     }
     case 'game-filter': filterLandingGames(root, target.dataset.id ?? 'all'); break
     case 'copy': if (state) void copyInvite(state.code); break
+    case 'reaction':
+      previewReaction(target, (kind) => {
+        showReactionSticker(root, kind)
+        root.dispatchEvent(new CustomEvent('ghosthouse:reaction', { detail: kind, bubbles: true }))
+      })
+      break
     case 'sound':
       if (soundWasLocked) unlock()
       else setSound(soundState() === 'off')

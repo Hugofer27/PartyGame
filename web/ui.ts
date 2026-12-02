@@ -55,6 +55,10 @@ export function icon(name: IconName) {
   return `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg>`
 }
 
+export function showIcon(name: IconName) {
+  return `<svg class="gh-icon" aria-hidden="true" viewBox="0 0 48 48" fill="none" stroke="#07040F" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><g transform="scale(2)" stroke-width="1.75">${ICONS[name].replaceAll('currentColor', '#07040F').replace(' stroke-width="3"', '')}</g></svg>`
+}
+
 export function escape(value: string) {
   return value.replace(/[&<>"']/g, (match) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[match]!))
 }

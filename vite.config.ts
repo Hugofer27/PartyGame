@@ -1,6 +1,7 @@
 import { isIPv4 } from 'node:net'
 import { networkInterfaces } from 'node:os'
 import { defineConfig } from 'vite'
+import tailwindcss from '@tailwindcss/vite'
 import packageInfo from './package.json' with { type: 'json' }
 
 function lanHost() {
@@ -18,6 +19,7 @@ function lanHost() {
 
 export default defineConfig(({ command }) => ({
   base: './',
+  plugins: [tailwindcss()],
   define: {
     __JUEGOPARTY_LAN_HOST__: JSON.stringify(command === 'serve' ? lanHost() : ''),
     __JUEGOPARTY_VERSION__: JSON.stringify(packageInfo.version),

@@ -1,0 +1,613 @@
+@layer theme, utilities;
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css' layer(utilities) source(none);
+@config '../tailwind.config.ts';
+@source './components/ui';
+@source './view.ts';
+
+:root {
+  --color-midnight: theme(colors.midnight);
+  --color-mansion: theme(colors.mansion);
+  --color-ghost: theme(colors.ghost);
+  --color-ink: theme(colors.ink);
+  --color-ectoplasm: theme(colors.ectoplasm);
+  --color-magenta: theme(colors.magenta);
+  --color-volt: theme(colors.volt);
+  --color-crt: theme(colors.crt);
+  --color-success: theme(colors.success);
+  --color-danger: theme(colors.danger);
+  --color-spark: theme(colors.spark);
+  --font-display: theme(fontFamily.display);
+  --font-sans: theme(fontFamily.sans);
+  --font-mono: theme(fontFamily.mono), monospace;
+}
+
+.ghosthouse-view {
+  color-scheme: dark;
+  scrollbar-color: var(--color-crt) var(--color-midnight);
+}
+
+.ghosthouse-view :focus-visible {
+  outline: 3px solid var(--color-crt);
+  outline-offset: 3px;
+}
+
+.ghosthouse-view ::selection {
+  color: var(--color-ink);
+  background: var(--color-ectoplasm);
+}
+
+.gh-button {
+  @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border-[3px] border-ink px-4 py-2 font-sans font-extrabold transition-all duration-75;
+  border-style: solid;
+  box-shadow: 0 6px 0 var(--color-ink);
+  text-decoration: none;
+  line-height: 1.15;
+}
+
+.gh-button:not(:disabled):active {
+  translate: 0 6px;
+  box-shadow: none;
+}
+
+.gh-button:not(:disabled):hover { text-decoration: underline; }
+.gh-button:disabled { background: var(--color-mansion); color: var(--color-ghost); box-shadow: none; cursor: default; }
+.gh-button--play { background: var(--color-ectoplasm); color: var(--color-ink); }
+.gh-button--light { background: var(--color-ghost); color: var(--color-ink); }
+.gh-button--dark { background: var(--color-mansion); color: var(--color-ghost); }
+.gh-card { border: 3px solid var(--color-ink); border-radius: 1rem; box-shadow: 6px 6px 0 var(--color-ink); }
+.gh-card--dark { background: var(--color-mansion); color: var(--color-ghost); }
+.gh-card--light { background: var(--color-ghost); color: var(--color-ink); }
+.gh-timer {
+  @apply rounded-xl border-[3px] border-ink bg-crt px-3 py-1 font-mono font-bold text-ink;
+  border-style: solid;
+  box-shadow: 0 3px 0 var(--color-ink);
+  white-space: nowrap;
+}
+.gh-timer.urgent { background: var(--color-spark); color: var(--color-ink); }
+
+/* Shell layout. The existing game stages keep their own styles. */
+body.ghosthouse-view {
+  --display: var(--font-display);
+  --ink: var(--color-ink);
+  --line: var(--color-ink);
+  --muted: var(--color-ghost);
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-midnight);
+  color: var(--color-ghost);
+  font-family: var(--font-sans);
+  font-weight: 600;
+}
+
+.ghosthouse-view h1, .ghosthouse-view h2, .ghosthouse-view h3 { font-weight: 800; overflow-wrap: anywhere; }
+.ghosthouse-view h1, .ghosthouse-view h2 { letter-spacing: -.035em; }
+.ghosthouse-view p { margin-block: .5rem; }
+.ghosthouse-view .topbar {
+  min-height: 3.25rem;
+  background: var(--color-midnight);
+  margin-bottom: .85rem;
+  border-bottom: 1px solid var(--color-mansion);
+}
+.ghosthouse-view .brand { color: var(--color-ghost); flex: 0 1 auto; min-width: 0; }
+.ghosthouse-view .brand .gh-brand-name { color: var(--color-ghost); }
+.ghosthouse-view .gh-brand-name b { color: var(--color-ectoplasm); }
+.ghosthouse-view .brand-mark { background: var(--color-ectoplasm); border: 3px solid var(--color-ink); }
+.ghosthouse-view :is(.top-actions .text-button, .skip-link) {
+  min-height: 44px;
+  background: var(--color-ghost);
+  color: var(--color-ink);
+  border: 3px solid var(--color-ink);
+  box-shadow: 0 3px 0 var(--color-ink);
+}
+.ghosthouse-view .top-actions .text-button:active { translate: 0 3px; box-shadow: none; }
+.ghosthouse-view .room-chip { background: var(--color-mansion); color: var(--color-ghost); white-space: nowrap; }
+.ghosthouse-view .room-chip strong { font-family: var(--font-mono); }
+.ghosthouse-view .release-version { background: var(--color-midnight); color: var(--color-ghost); }
+.ghosthouse-view :is(.connection, .notice, .pause-status) {
+  background: var(--color-ghost);
+  color: var(--color-ink);
+  border: 3px solid var(--color-ink);
+  box-shadow: 4px 4px 0 var(--color-ink);
+}
+.ghosthouse-view .notice { border-top-color: var(--color-danger); }
+.ghosthouse-view .gh-screen .back-link { color: inherit; }
+.ghosthouse-view .gh-screen .back-link:hover { background: transparent; text-decoration: underline; }
+.gh-await .back-link { color: var(--color-ghost); }
+.gh-await .back-link .gh-icon { background: var(--color-ghost); border-radius: 4px; }
+.ghosthouse-view #contenido:focus { outline: none; }
+.gh-screen { min-width: 0; }
+.gh-screen > *, .gh-screen li > *, .gh-invite *, .gh-profile > * { min-width: 0; }
+.gh-screen h1 { font-family: var(--font-display); }
+.gh-screen :is(button, a, input, select, summary) { touch-action: manipulation; }
+.gh-icon { width: 1.35em; height: 1.35em; }
+.gh-feature {
+  display: inline-grid;
+  place-items: center;
+  width: clamp(2.5rem, 7vmin, 4.5rem);
+  aspect-ratio: 1;
+  border: 3px solid var(--color-ink);
+  border-radius: .75rem;
+  background: var(--color-ectoplasm);
+}
+.gh-feature .gh-icon { width: 64%; height: auto; }
+.gh-juan, .gh-avatar { height: auto; }
+.gh-juan { width: min(100%, 31rem); }
+.gh-juan-face { transform-box: fill-box; transform-origin: center; }
+.gh-avatar { display: block; width: 3rem; }
+.gh-icon-button { width: 44px; min-width: 44px; padding: .3rem; }
+
+/* TV lobby */
+body.ghosthouse-view[data-view="tele"] {
+  padding-block: max(5dvh, env(safe-area-inset-top)) max(5dvh, env(safe-area-inset-bottom));
+}
+.ghosthouse-view[data-view="tele"] .wrap { width: min(90%, 105rem); }
+.ghosthouse-view[data-view="tele"] .topbar { top: max(5dvh, env(safe-area-inset-top)); }
+.gh-lobby {
+  display: grid;
+  grid-template-columns: minmax(0, 1.07fr) minmax(0, .93fr);
+  align-items: start;
+  gap: clamp(.9rem, 2vw, 2rem);
+}
+.gh-invite, .gh-lobby .gh-lobby-roster {
+  padding: clamp(1rem, 2.1vw, 2rem);
+  border: 3px solid var(--color-ink);
+  border-radius: 1rem;
+  background: var(--color-mansion);
+  color: var(--color-ghost);
+}
+.gh-invite {
+  border-top-color: var(--color-crt);
+}
+.gh-lobby-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+  align-items: center;
+  gap: .25rem;
+  padding-bottom: 1rem;
+  border-bottom: 2px solid var(--color-ink);
+}
+.gh-lobby-hero h1 {
+  font-size: clamp(1.35rem, 3.42vw, 4.7rem);
+  line-height: .92;
+}
+.gh-lobby-hero h1 span {
+  display: block;
+  margin-top: .12em;
+  color: var(--color-ectoplasm);
+  font-size: 1.19em;
+}
+.gh-host-art { display: grid; justify-items: center; margin: 0; }
+.gh-host-art figcaption {
+  position: relative;
+  margin-top: -.5rem;
+  padding: .23rem .65rem;
+  border: 2px solid var(--color-ink);
+  border-radius: .45rem;
+  background: var(--color-volt);
+  color: var(--color-ink);
+  font-family: var(--font-display);
+  font-weight: 800;
+  rotate: -5deg;
+}
+.gh-tune-in {
+  display: grid;
+  grid-template-columns: minmax(80px, .66fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(.8rem, 2vw, 1.6rem);
+  padding-top: 1.05rem;
+}
+.gh-tune-in:not(:has(.qr-wrap)) { grid-template-columns: 1fr; }
+.gh-tune-in .qr-wrap {
+  align-self: start;
+  width: min(100%, 13rem);
+  margin: 0;
+  background: var(--color-ghost);
+  border: 3px solid var(--color-ink);
+}
+.gh-tune-in .qr-wrap img { max-width: 100%; height: auto; }
+.gh-join-meta h2 { margin-bottom: .6rem; font-size: clamp(1.17rem, 2vw, 2.15rem); }
+.gh-code-label { display: block; font-size: clamp(.8rem, 1.25vw, 1.05rem); }
+.gh-room-code {
+  display: inline-block;
+  max-width: 100%;
+  margin-block: .25rem .75rem;
+  padding: .22em .35em;
+  border: 3px solid var(--color-ink);
+  border-radius: .7rem;
+  background: var(--color-ectoplasm);
+  color: var(--color-ink);
+  box-shadow: 4px 4px 0 var(--color-ink);
+  font: 700 clamp(1.35rem, 3.5vw, 3.75rem)/1 var(--font-mono);
+  letter-spacing: .08em;
+  white-space: nowrap;
+}
+.gh-invite .invite-actions { display: flex; flex-wrap: wrap; justify-content: start; margin-block: 0 .45rem; gap: .65rem .45rem; }
+.gh-invite .invite-actions .gh-button { padding-inline: .55rem; font-size: .8rem; }
+.gh-invite .lan-help { margin-top: .65rem; color: var(--color-ghost); }
+.gh-invite .lan-help a { color: var(--color-crt); overflow-wrap: anywhere; }
+.gh-lobby .lobby-heading h2 { font-size: clamp(1.65rem, 3.3vw, 3.5rem); }
+.gh-lobby .lobby-count {
+  background: var(--color-crt);
+  color: var(--color-ink);
+  border: 3px solid var(--color-ink);
+  box-shadow: 4px 4px 0 var(--color-ink);
+  font-family: var(--font-mono);
+}
+.gh-lobby .lobby-count small { color: var(--color-ink); }
+.gh-lobby :is(.roster, .bot-settings) { margin-block: .6rem .9rem; }
+.gh-lobby .gh-lobby-roster { padding-block: clamp(.95rem, 1.55vw, 1.75rem); }
+.gh-lobby .roster li, .gh-controller-lobby .mini-roster li {
+  background: var(--color-midnight);
+  color: var(--color-ghost);
+  border: 2px solid var(--color-ink);
+  border-radius: .75rem;
+}
+.gh-screen :is(.roster, .mini-roster) :is(.player-status, small, .empty-roster) { color: var(--color-ghost); }
+.gh-screen :is(.roster, .mini-roster) .is-ready { color: var(--color-success) !important; }
+.gh-lobby .roster li { padding-inline: .45rem; }
+.gh-lobby .roster li.empty-roster { display: block; padding: .75rem; }
+.gh-lobby :is(.bot-settings select, .bot-settings legend) { color: var(--color-ghost); }
+.gh-lobby .bot-settings select { background: var(--color-midnight); border: 2px solid var(--color-ink); }
+
+/* Game selection and wardrobe */
+.gh-screen .match-setup, .gh-screen .closet { margin-block: 1rem; }
+.gh-screen .gh-quick[aria-pressed="true"] { background: var(--color-ectoplasm); color: var(--color-ink); }
+.gh-screen .gh-quick { width: 100%; justify-content: start; text-align: left; margin-block: .2rem .7rem; }
+.gh-quick small { display: block; margin-top: .2rem; font-weight: 600; }
+.gh-screen :is(.gallery-help, .start-status, .closet-label, .ready-count) { color: var(--color-ghost); }
+.gh-screen .ready-count { background: var(--color-midnight); border: 2px solid var(--color-ink); }
+.gh-screen .match-heading { margin-top: .75rem; }
+.gh-screen .match-heading h3 { color: var(--color-ghost); font-family: var(--font-display); font-size: 1.35rem; }
+.gh-screen .selectable-gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.8rem), 1fr));
+  grid-auto-rows: max-content;
+  align-content: start;
+  max-height: clamp(8rem, 27dvh, 21rem);
+  overflow: auto;
+  padding: .3rem .35rem .65rem;
+  scroll-padding: .5rem;
+}
+.gh-screen .gallery .game-tile {
+  min-height: 0;
+  color: var(--color-ink);
+  background: var(--color-ghost);
+  border: 3px solid var(--color-ink);
+  box-shadow: 0 4px 0 var(--color-ink);
+  scroll-margin: 0;
+}
+.gh-screen .gallery .game-tile[aria-pressed="true"] { background: var(--color-ectoplasm); border-color: var(--color-ink); }
+.gh-screen .gallery .game-tile:focus-visible { outline-offset: 0; }
+.gh-screen .gallery .game-tile:not(:disabled):active { translate: 0 4px; box-shadow: none; }
+.gh-screen .gallery :is(.tile-copy, .tile-copy small) { color: var(--color-ink); }
+.gh-screen .gallery .tile-media { background: var(--color-mansion); }
+.gh-screen .gallery .tile-media .game-icon, .gh-screen .gallery .tile-check { background: var(--color-ghost); color: var(--color-ink); }
+.gh-screen .gallery [aria-pressed="true"] .tile-check { background: var(--color-volt); }
+.gh-screen .gallery .tile-check { font-family: var(--font-mono); }
+.gh-screen .match-start { margin-top: .5rem; background: var(--color-mansion); box-shadow: none; padding: .2rem .15rem .55rem; }
+.gh-screen .match-start .gh-button { width: 100%; }
+.gh-screen .match-start .gh-button:disabled { background: var(--color-midnight); }
+.gh-lobby .match-setup { gap: .45rem; margin-block: .6rem; }
+.gh-lobby .match-heading { margin-top: .25rem; }
+.gh-lobby .gh-quick { margin-bottom: .45rem; }
+.ghosthouse-view[data-view="tele"] .match-start { bottom: max(5dvh, env(safe-area-inset-bottom)); }
+.gh-screen .closet { background: transparent; border: 0; padding: 0 0 .85rem; }
+.gh-screen .closet-heading { flex-wrap: wrap; gap: .6rem; }
+.gh-screen .closet-label strong { color: var(--color-ghost); }
+.gh-screen .closet-item {
+  display: grid;
+  place-items: center;
+  border: 3px solid var(--color-ink);
+  border-radius: .65rem;
+  background: var(--color-ghost);
+  box-shadow: 0 4px 0 var(--color-ink);
+}
+.gh-screen .closet-item[aria-pressed="true"] { background: var(--color-ectoplasm); }
+.gh-screen .closet-item:not(:disabled):hover { border-color: var(--color-crt); }
+.gh-screen .closet-item:not(:disabled):active { translate: 0 4px; box-shadow: none; }
+.gh-screen .closet-item .gh-avatar { width: 100%; height: 100%; max-height: 3.7rem; }
+
+/* Controller, entry and status views */
+body.ghosthouse-view:is([data-view="jugar"], [data-view="entrar"]) {
+  width: 100vw;
+  height: 100dvh;
+  overflow: hidden;
+  padding: max(.3rem, env(safe-area-inset-top)) 0 0;
+  user-select: none;
+  touch-action: manipulation;
+}
+.ghosthouse-view:is([data-view="jugar"], [data-view="entrar"]) .wrap { width: min(100%, 70rem); }
+.ghosthouse-view:is([data-view="jugar"], [data-view="entrar"]) #topbar {
+  padding-inline: max(.7rem, env(safe-area-inset-left)) max(.7rem, env(safe-area-inset-right));
+  margin-bottom: .25rem;
+  flex: none;
+  z-index: 3;
+}
+.ghosthouse-view:is([data-view="jugar"], [data-view="entrar"]) #contenido {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: .65rem max(.85rem, env(safe-area-inset-right)) max(1.05rem, env(safe-area-inset-bottom)) max(.85rem, env(safe-area-inset-left));
+  overscroll-behavior: contain;
+}
+.ghosthouse-view:is([data-view="jugar"], [data-view="entrar"]) .release-version {
+  position: absolute;
+  bottom: .15rem;
+  color: var(--color-ghost);
+  font-size: .55rem;
+}
+.ghosthouse-view[data-view="jugar"] .release-version { display: none; }
+.gh-controller-lobby {
+  display: grid;
+  grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr);
+  align-items: start;
+  gap: .85rem;
+}
+.gh-controller-lobby .gh-card { padding: clamp(.85rem, 2vw, 1.4rem); }
+.gh-profile { display: flex; align-items: center; gap: .85rem; }
+.gh-profile .gh-avatar { width: clamp(3.5rem, 13vw, 7.25rem); }
+.gh-profile h1 { font-size: clamp(1.4rem, 5vw, 2.7rem); }
+.gh-profile p { font-size: .9rem; }
+.gh-profile .ready-button { margin-block: .2rem .65rem; }
+.gh-controller-lobby .mini-roster { justify-content: start; }
+.gh-controller-lobby .mini-roster li { padding: .25rem .45rem; }
+.gh-controller-lobby .mini-roster .gh-avatar { width: 1.65rem; }
+.gh-controller-lobby .mini-roster :is(span, small) { overflow-wrap: anywhere; }
+.gh-join.join-panel {
+  max-width: 30rem;
+  padding: clamp(1rem, 4vw, 2rem);
+  border: 3px solid var(--color-ink);
+  border-radius: 1rem;
+  background: var(--color-ghost);
+  color: var(--color-ink);
+}
+.gh-join.join-panel p { color: var(--color-ink); }
+.gh-join .gh-feature { display: grid; margin-block: .45rem .7rem; }
+.gh-join.join-panel input {
+  background: var(--color-ghost);
+  color: var(--color-ink);
+  border: 3px solid var(--color-ink);
+  caret-color: var(--color-ink);
+  user-select: text;
+}
+.gh-join.join-panel input::placeholder { color: var(--color-mansion); }
+.gh-join :focus-visible { outline-color: var(--color-ink); }
+.gh-join #room-code { font-family: var(--font-mono); }
+.gh-await {
+  display: grid;
+  grid-template-columns: minmax(0, .8fr) 1fr;
+  align-items: center;
+  width: min(100%, 44rem);
+  margin: clamp(.15rem, 3dvh, 3rem) auto;
+  padding: 1rem;
+}
+.gh-await h1 { font-size: clamp(1.5rem, 5vw, 3rem); }
+
+/* On air */
+.gh-screen:is(.gh-intro, .gh-watch, .gh-results, .gh-intermission, .gh-finish) {
+  padding: clamp(.85rem, 2.2vw, 2.2rem);
+}
+.gh-stage-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .6rem;
+  border-bottom: 2px solid var(--color-ink);
+  padding-bottom: .65rem;
+}
+.gh-stage-header > span:first-child { overflow-wrap: anywhere; }
+.gh-intro-layout, .gh-watch-layout, .gh-result-layout, .gh-intermission-layout {
+  display: grid;
+  gap: clamp(.85rem, 2vw, 2rem);
+  align-items: center;
+  margin-top: .85rem;
+}
+.gh-intro-layout { grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); }
+.gh-intro-layout > div { display: grid; justify-items: center; }
+.gh-rule {
+  padding: clamp(.75rem, 2.6vw, 2rem);
+  background: var(--color-ghost);
+  color: var(--color-ink);
+  border: 3px solid var(--color-ink);
+  border-radius: .85rem;
+  box-shadow: 6px 6px 0 var(--color-ink);
+}
+.gh-rule h1, .gh-result-heading h1, .gh-intermission .who-stage h1 {
+  margin-top: .45rem;
+  font-size: clamp(1.65rem, 4.65vw, 5rem);
+}
+.gh-rule > p { max-width: 48ch; font-size: clamp(.93rem, 1.85vw, 1.5rem); }
+.gh-rule > .gh-rule-note { font-size: clamp(.84rem, 1.5vw, 1.1rem); margin-bottom: 0; }
+.gh-watch-layout { grid-template-columns: minmax(0, .55fr) minmax(0, 1fr); }
+.gh-watch-layout h1 { font-size: clamp(1.6rem, 6.2vw, 4rem); }
+.gh-watch-layout > div > h1 { color: var(--color-ectoplasm); }
+.gh-watch-layout .sent { text-align: left; }
+.gh-watch-layout .sent .game-icon { display: none; }
+.gh-watch-layout :is(.sent, .reveal-card) h1 { font-size: clamp(1.15rem, 3.6vw, 2rem); }
+.gh-watch-layout .reveal-card { text-align: left; padding: 0; background: transparent; color: var(--color-ghost); border: 0; box-shadow: none; }
+.gh-watch-layout .reveal-card :is(.eyebrow, .reveal-detail, .reveal-detail p) { color: var(--color-ghost); }
+.gh-watch-layout .reveal-card .points-big { color: var(--color-volt); font: 700 clamp(1.2rem, 5vw, 2.8rem)/1.12 var(--font-mono); }
+.gh-watch :is(.drawings, .vote-list) { margin-block: .6rem; }
+.gh-watch .vote-list button, .gh-watch .drawings .drawing-option {
+  background: var(--color-ghost);
+  color: var(--color-ink);
+  border: 3px solid var(--color-ink);
+  opacity: 1;
+}
+.gh-watch .vote-list .gh-avatar { width: 2rem; }
+.gh-watch-call { color: var(--color-ectoplasm); font: 800 clamp(1rem, 4vw, 1.55rem)/1 var(--font-display); }
+.gh-result-layout { grid-template-columns: minmax(0, 1fr) minmax(0, .95fr); align-items: start; }
+.gh-result-heading .gh-juan { width: min(80%, 17rem); }
+.gh-screen .scoreboard { align-content: start; background: transparent; margin: 0; padding: 0; }
+.gh-screen .scoreboard li {
+  background: var(--color-ghost);
+  color: var(--color-ink);
+  border: 3px solid var(--color-ink);
+  border-radius: .65rem;
+  box-shadow: 0 4px 0 var(--color-ink);
+  margin-block: 0 .25rem;
+  padding-inline: .45rem;
+}
+.gh-screen .scoreboard :is(strong, small, .score-delta) { color: var(--color-ink); }
+.gh-screen .scoreboard :is(strong, .score-delta) { font-family: var(--font-mono); }
+.gh-screen .scoreboard .score-delta { background: var(--color-volt); }
+.gh-screen .scoreboard .gh-avatar { width: clamp(1.8rem, 5vw, 3.3rem); }
+.gh-screen :is(.spy-reveal, .drawing-option) {
+  background: var(--color-ghost);
+  color: var(--color-ink);
+  border: 3px solid var(--color-ink);
+  border-radius: .75rem;
+}
+.gh-screen :is(.spy-reveal, .drawing-option) :is(p, span:not(.gh-feature)) { color: var(--color-ink); }
+.gh-intermission-layout:has(> .gh-juan) { grid-template-columns: minmax(0, .75fr) minmax(0, 1.25fr); }
+.gh-screen .who-stage { padding: 0; min-height: 0; }
+.gh-screen .who-stage p { color: var(--color-ghost); }
+.gh-screen .who-results { width: 100%; }
+.gh-screen .who-results li { background: var(--color-ghost); color: var(--color-ink); border: 3px solid var(--color-ink); }
+.gh-screen .who-results li.who-most-voted { background: var(--color-volt); border-color: var(--color-ink); }
+.gh-screen .who-results li span { color: var(--color-ink); font-family: var(--font-mono); }
+.gh-screen .who-results .gh-avatar { width: 2.45rem; grid-row: span 2; }
+
+/* Podium and reaction controls */
+.gh-finish {
+  text-align: center;
+  border: 3px solid var(--color-ink);
+  border-radius: 1rem;
+  background: var(--color-mansion);
+  box-shadow: 6px 6px 0 var(--color-ink);
+}
+.gh-finish-heading { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .4rem .8rem; }
+.gh-finish-heading h1 { font-size: clamp(1.75rem, 5vw, 5.75rem); }
+.gh-finish-heading .gh-juan { width: clamp(5rem, 16vw, 12rem); }
+.gh-finish .gh-crown { background: var(--color-volt); rotate: -8deg; }
+.gh-finish .podium { margin-top: .65rem; }
+.gh-finish .podium-player .gh-avatar { width: clamp(2.4rem, 7vw, 6rem); }
+.gh-finish .podium-place[data-rank="1"] .podium-player strong { color: var(--color-volt); }
+.gh-finish .podium-place[data-rank] .podium-plinth {
+  background: var(--color-ghost);
+  color: var(--color-ink);
+  border: 3px solid var(--color-ink);
+  box-shadow: 5px 5px 0 var(--color-ink);
+}
+.gh-finish .podium-place[data-rank="1"] .podium-plinth { background: var(--color-volt); }
+.gh-finish .podium-place[data-rank="2"] .podium-plinth { background: var(--color-crt); }
+.gh-finish .podium-plinth :is(.podium-rank, strong) { font-family: var(--font-mono); }
+.gh-finish :is(.victory-tail p, .final-scores summary) { color: var(--color-ghost); }
+.ghosthouse-view[data-view="jugar"] .gh-screen:has(> .gh-reactions) {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: .65rem;
+}
+.ghosthouse-view[data-view="jugar"] .gh-reaction-content {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 .32rem .35rem 0;
+}
+.gh-watch .gh-reaction-content:has(> .gh-watch-layout:only-child) { display: grid; align-items: center; }
+.gh-reactions {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(.25rem, 1.3vw, .7rem);
+  width: min(100%, 31rem);
+  margin: auto auto 0;
+  padding: .45rem .35rem .65rem;
+  border: 3px solid var(--color-ink);
+  border-radius: .8rem;
+  background: var(--color-midnight);
+}
+.gh-reactions .gh-reaction {
+  flex-direction: column;
+  gap: .13rem;
+  font-size: clamp(.58rem, 2.35vw, .82rem);
+  padding: .18rem;
+}
+.gh-reaction svg { width: clamp(1.45rem, 6vw, 2.2rem); height: auto; }
+.gh-reaction-sticker {
+  position: fixed;
+  z-index: 5;
+  inset: auto 12% clamp(4rem, 15dvh, 11rem) auto;
+  pointer-events: none;
+  animation: gh-sticker .72s ease-out both;
+}
+.gh-reaction-sticker svg { width: clamp(2.75rem, 12vmin, 7rem); height: auto; }
+.gh-channel-glitch {
+  position: fixed;
+  z-index: 7;
+  inset: 5dvh 5vw;
+  pointer-events: none;
+  overflow: hidden;
+  animation: gh-channel 300ms steps(1, end) both;
+}
+.gh-channel-glitch svg { width: 100%; height: 100%; }
+
+@keyframes gh-channel {
+  0% { opacity: .54; transform: translateX(-1.5%); }
+  20% { opacity: .27; transform: translateX(1%); }
+  40% { opacity: .38; transform: translateX(-.6%); }
+  64% { opacity: .2; transform: translateX(.4%); }
+  84% { opacity: .12; transform: none; }
+  100% { opacity: 0; transform: none; }
+}
+@keyframes gh-sticker {
+  0% { opacity: 0; transform: translateY(.75rem) scale(.7); }
+  24% { opacity: 1; transform: translateY(-.4rem) scale(1.07) rotate(-9deg); }
+  68% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-4rem) scale(.9) rotate(9deg); }
+}
+@keyframes gh-sticker-still { 70% { opacity: 1; } to { opacity: 0; } }
+@keyframes gh-float { 50% { transform: translateY(-.38rem) rotate(-1.6deg); } }
+@keyframes gh-squash { 56% { transform: scale(1.1, .84); } 78% { transform: scale(.95, 1.08); } }
+@media (prefers-reduced-motion: no-preference) {
+  .gh-juan { animation: gh-float 4s ease-in-out infinite; }
+  .gh-juan:is([data-expression="celebrando"], [data-expression="sorprendido"], [data-expression="burlon"]) .gh-juan-face {
+    animation: gh-squash 2.8s ease-in-out infinite;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gh-channel-glitch { visibility: hidden; }
+  .gh-reaction-sticker { animation-name: gh-sticker-still; }
+  .gh-button { transition: none; }
+}
+
+@media (max-width: 760px) {
+  .gh-lobby { grid-template-columns: 1fr; }
+  .gh-result-layout { grid-template-columns: 1fr; }
+  .ghosthouse-view .brand { font-size: clamp(.95rem, 4vw, 1.35rem); }
+  .ghosthouse-view .room-chip { font-size: .73rem; padding-inline: .35rem; }
+}
+@media (orientation: portrait) {
+  .gh-controller-lobby { grid-template-columns: 1fr; }
+  .ghosthouse-view[data-view="jugar"] .gh-intro-layout { grid-template-columns: 1fr; }
+  .ghosthouse-view[data-view="jugar"] .gh-intro-layout .gh-juan { width: min(52%, 11rem); }
+  .gh-watch .gh-watch-layout { grid-template-columns: 1fr; text-align: center; }
+  .gh-watch-layout .gh-juan { width: min(55%, 11rem); justify-self: center; }
+  .gh-watch-layout :is(.sent, .reveal-card) { text-align: center; }
+}
+@media (orientation: landscape) and (max-height: 530px) {
+  .ghosthouse-view[data-view="jugar"] #topbar { min-height: 44px; }
+  .ghosthouse-view[data-view="jugar"] .gh-screen:is(.gh-intro, .gh-watch, .gh-results, .gh-intermission, .gh-finish) { padding: .7rem; }
+  .gh-stage-header { padding-bottom: .38rem; font-size: .93rem; }
+  .gh-join.join-panel { margin-block: 0; }
+  .gh-intro-layout .gh-juan { width: min(100%, 32dvh); }
+  .gh-intro-layout .gh-rule h1, .gh-result-heading h1 { font-size: clamp(1.55rem, 3.7vw, 3rem); }
+  .gh-intro-layout, .gh-result-layout { margin-top: .5rem; }
+  .gh-result-heading > p:not(.gh-watch-call) { margin-block: .3rem; font-size: .93rem; line-height: 1.3; }
+  .gh-results .scoreboard li { min-height: 42px; padding-block: .18rem; }
+  .gh-results .scoreboard .gh-avatar { width: 2rem; }
+  .gh-watch-layout .gh-juan { width: min(100%, 34dvh); justify-self: center; }
+  .gh-reactions { max-width: 30rem; }
+  .gh-reactions .gh-reaction { min-height: 44px; font-size: .68rem; flex-direction: row; }
+  .gh-reaction span { overflow-wrap: anywhere; }
+  .gh-reaction svg { width: 1.45rem; }
+}
+@media (max-width: 355px) {
+  .ghosthouse-view[data-view="jugar"] .brand .gh-brand-name { max-width: 10ch; }
+  .ghosthouse-view[data-view="jugar"] .room-chip strong { margin-left: 0; }
+  .gh-profile { align-items: flex-start; }
+}
