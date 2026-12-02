@@ -245,6 +245,29 @@ body[data-view="inicio"] .home-nav .text-button:hover {
 .landing-guide h2 { max-width: 18ch; }
 .landing-extras h2 { color: var(--color-ectoplasm); }
 
+.landing-demo {
+  grid-column: 1 / -1;
+  justify-self: center;
+  width: min(100%, 46rem);
+  margin: 0;
+  border: 3px solid var(--color-ink);
+  border-radius: .75rem;
+  background: var(--color-midnight);
+  box-shadow: 5px 6px 0 var(--color-ink);
+}
+.landing-demo figcaption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .6rem;
+  padding: .55rem;
+  color: var(--color-ghost);
+  font-weight: 800;
+}
+.landing-demo figcaption > span { display: inline-flex; align-items: center; gap: .45rem; }
+.landing-demo figcaption > span .gh-icon { background: var(--color-crt); border-radius: .2rem; }
+.landing-demo video { display: block; width: 100%; height: auto; border-radius: 0 0 .6rem .6rem; }
+
 .landing-steps,
 .landing-extras ul {
   display: grid;

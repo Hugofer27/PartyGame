@@ -1,42 +1,53 @@
 import { showColors as color } from '../../../tailwind.config.ts'
 
 const faces = {
-  picaro: '<path d="M84 105q8-8 16 0m29 1q5-5 11-1M96 124q21 12 41-5" fill="none"/><path d="m81 93 16-4m32 3 12 4" fill="none"/>',
-  burlon: '<path d="M82 104q9-9 17 0m29 0q8-9 16 0" fill="none"/><path d="M93 120q22 10 47-2-7 31-29 22-10-3-18-20Z"/><path d="M106 137q11-13 23 0" fill="' + color.magenta + '"/>',
-  sorprendido: '<ellipse cx="91" cy="104" rx="6" ry="9"/><ellipse cx="135" cy="104" rx="6" ry="9"/><ellipse cx="114" cy="127" rx="10" ry="12"/><path d="m84 89 13-4m32 0 13 4" fill="none"/>',
-  impaciente: '<path d="m81 95 21 7m23 0 21-7m-63 10h16m30 0h16m-38 23 17-3" fill="none"/>',
-  celebrando: '<path d="m82 106 10-9 10 9m24 0 10-9 10 9" fill="none"/><path d="M94 120q20 6 41 0-1 20-20 22-14 0-21-22Z"/><path d="M104 139q9-12 23-2" fill="' + color.magenta + '"/>',
+  picaro: `<path d="M103 118q21-15 43 0m23-4q17-20 34-6" fill="none"/>
+    <path d="M101 129q21 10 45 5-7 16-20 14-13-2-19-17m59-1q21 1 37-8-4 18-15 23-13 6-20-12" fill="${color.ghost}"/>
+    <path d="M119 137q3 12 8 11 5-1 6-11Zm62-4q1 12 6 12 6-1 7-15Z"/>
+    <path d="M127 157q27 15 55-4-16 32-32 26-11-4-23-22Z"/><path d="M146 173q9-6 19-5-9 11-19 5Z" fill="${color.magenta}" stroke="none"/>`,
+  burlon: `<path d="M104 118q19-15 36-1m29-2q18-16 33-4M106 137q12-13 28 2m40-2q12-16 27-4" fill="none"/>
+    <path d="M125 153q29 12 59-3-8 33-30 32-17-2-29-29Z"/><path d="M144 175q9-12 25-5-12 13-25 5Z" fill="${color.magenta}" stroke="none"/>`,
+  sorprendido: `<path d="M107 114q15-14 30-6m34 1q17-13 31 1" fill="none"/>
+    <ellipse cx="122" cy="132" rx="10" ry="15"/><ellipse cx="187" cy="130" rx="10" ry="15"/><ellipse cx="154" cy="165" rx="13" ry="16"/>`,
+  impaciente: `<path d="m105 117 35 12m31-1 31-14m-95 18 31 3m34 1 30-6m-66 35q17-7 33-3" fill="none"/>
+    <path d="M121 135h9q-1 10-5 10t-4-10Zm62-1 9-1q0 11-5 12-4 0-4-11Z"/>`,
+  celebrando: `<path d="m105 137 16-15 16 15m35-1 15-17 15 15" fill="none"/>
+    <path d="M123 153q30 9 62-4-7 35-31 34-21-2-31-30Z"/><path d="M141 175q11-13 27-4-13 13-27 4Z" fill="${color.magenta}" stroke="none"/>`,
 }
 
 export type JuanExpression = keyof typeof faces
 
 export function JuanChannelSVG({ expression = 'picaro' }: { expression?: JuanExpression } = {}) {
-  const scanlines = Array.from({ length: 10 }, (_, index) => `M56 ${79 + index * 8}h117`).join('')
-  return `<svg class="gh-juan" data-expression="${expression}" aria-hidden="true" viewBox="0 0 282 220">
-    <g stroke="${color.ink}" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M126 58 99 22m26 35 44-42" fill="none" stroke="${color.ghost}"/>
-      <circle cx="99" cy="22" r="6" fill="${color.magenta}"/>
-      <circle cx="169" cy="15" r="6" fill="${color.volt}"/>
-      <path d="M99 59q10-18 41-14l16 13" fill="${color.mansion}"/>
-      <path d="m64 177-7 19h17l14-16m107-2 10 18h17l-5-20" fill="${color.mansion}"/>
-      <path d="M41 69 64 53q8-6 21-6h137q17 0 25 14l11 17v78q0 9-7 15l-25 13Z" fill="${color.magenta}"/>
-      <path d="M223 68 244 56q4 3 14 22v78q0 9-7 15l-25 13Z" fill="${color.mansion}"/>
-      <rect x="35" y="60" width="201" height="125" rx="25" fill="${color.ghost}"/>
-      <path d="M48 156q0 18 19 18h142q13 0 17-15v8q-6 18-23 18H64q-14 0-22-12Z" fill="${color.crt}" stroke="none"/>
-      <rect x="49" y="71" width="132" height="94" rx="19" fill="${color.mansion}"/>
-      <rect x="55" y="77" width="120" height="82" rx="16" fill="${color.crt}"/>
-      <path d="${scanlines}" fill="none" stroke="${color.ink}" stroke-width="1" opacity=".16"/>
-      <path d="M72 140q13-9 12-25c-2-19 10-31 29-31 18 0 33 11 32 30-1 11 5 21 12 25-8 8-19 6-24 0-5 10-18 11-25 2-11 10-26 8-36-1Z" fill="${color.ectoplasm}"/>
-      <path d="M73 140q10 0 18-8 5 10 15 1 11 9 22 0 10 8 22 2l7 4q-12 12-24 0-11 16-25 2-17 16-35-1Z" fill="${color.success}" stroke="none"/>
+  return `<svg class="gh-juan" data-expression="${expression}" aria-hidden="true" viewBox="0 0 320 268">
+    <g stroke="${color.ink}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+      <ellipse cx="162" cy="254" rx="87" ry="8" fill="${color.ink}"/>
+      <path d="M129 225q4 16 30 18 16 2 8 9 15-7 3-13-10-5 18-8 14-2 17-10Z" fill="${color.crt}"/>
+      <path d="M143 77 122 43 95 39q-8-2 7-17m62 55 30-46 20 4 17-22" fill="none" stroke-width="10"/>
+      <path d="M143 77 122 43 95 39q-8-2 7-17m62 55 30-46 20 4 17-22" fill="none" stroke="${color.volt}" stroke-width="4"/>
+      <circle cx="104" cy="19" r="7" fill="${color.volt}"/><circle cx="232" cy="12" r="8" fill="${color.volt}"/>
+      <path d="M125 77q20-27 56-14 12 4 19 19Z" fill="${color.volt}"/>
+      <path d="m98 214 6 22h17l12-21m77-1 13 21h17l4-23" fill="${color.mansion}"/>
+      <path d="M99 80 62 95Q47 103 49 122l12 79q2 14 17 20l31 5 62-37Z" fill="${color.mansion}"/>
+      <path d="M63 109q8 6 14 27m-12 9q13 15 13 35m9 20q-9 3-16 10" fill="none" stroke="${color.midnight}"/>
+      <path d="M98 76q27-9 101 0l62 13q23 4 23 25l-6 77q-2 22-26 27l-141 10q-21 1-25-17L72 114q-5-28 26-38Z" fill="${color.mansion}"/>
+      <path d="M101 84q42-11 160 13 18 4 17 19l-6 74q-1 18-24 22l-134 9q-18 1-21-14L79 113q-4-22 22-29Z" fill="${color.magenta}"/>
+      <path d="M102 93q36-9 109 3 18 3 18 22l-8 64q-2 15-19 18l-82 6q-18 1-21-14l-14-74q-3-20 17-25Z" fill="${color.midnight}"/>
+      <path d="M112 101q35-7 93 3 16 2 16 17l-6 57q-2 13-17 14l-77 6q-13 0-16-12l-12-65q-3-16 19-20Z" fill="${color.ghost}"/>
+      <path d="M97 118q5-11 30-13-16 5-24 19Z" fill="${color.crt}" stroke="none"/>
+      <path d="M110 186q34 8 93-1l-6 6-75 5q-8 0-12-10Z" fill="${color.crt}" stroke="none"/>
       <g class="gh-juan-face" fill="${color.ink}">${faces[expression]}</g>
-      <path d="m62 105 10-14m-8 22 4-5" stroke="${color.ghost}"/>
-      <circle cx="206" cy="87" r="12" fill="${color.volt}"/>
-      <path d="m202 92 8-10"/>
-      <circle cx="206" cy="115" r="10" fill="${color.magenta}"/>
-      <path d="m201 113 10 4m-17 19h24m-24 7h24m-24 7h24"/>
-      <circle cx="206" cy="165" r="3.5" fill="${color.ectoplasm}"/>
-      <path d="M19 85q2 12 13 14-11 3-13 14-3-11-14-14 11-2 14-14Z" fill="${color.volt}"/>
-      <path d="M263 126q1 8 10 10-9 3-10 11-2-8-10-11 8-2 10-10Z" fill="${color.crt}"/>
+      <path d="M240 105q19-1 33 7l-5 77q0 9-10 10l-31 4 9-88q0-7 4-10Z" fill="${color.mansion}"/>
+      <circle cx="252" cy="128" r="13" fill="${color.volt}"/>
+      <path d="m247 134 11-12m-19 31 24 1m-25 7 24 1m-25 7 24 1m-25 7 23 1"/>
+      <circle cx="252" cy="190" r="3.5" fill="${color.ectoplasm}"/>
+      <path d="M69 176Q37 207 30 157m245 31q37 33-36 33" fill="none" stroke-width="14"/>
+      <path d="M69 176Q37 207 30 157m245 31q37 33-36 33" fill="none" stroke="${color.mansion}" stroke-width="7"/>
+      <path d="M20 143q-12-4-13-11-1-8 9-8-4-8 4-12 5-2 16 1-9-14-2-20 7-4 12 9 3 6 11 12 14 10 4 24l-7 11q-11 16-27 8Z" fill="${color.ghost}"/>
+      <path d="M15 126q10-1 20 6m-12 11q15 4 27-4m-21 15 11 5 11-9" fill="none"/>
+      <path d="M151 208q-22-22-40-16-7 4-4 16 3 18 12 19 13 0 34-12m11-7q20-24 41-20 8 1 6 12-3 22-12 24-12 3-34-9" fill="${color.mansion}"/>
+      <path d="M148 206q9-5 19 0l1 11q-10 6-19 0Z" fill="${color.volt}"/>
+      <path d="M236 211q1-20-14-23-9-2-24 1-9 2-20 0-8-1-8 6 1 7 14 8l10 2q-4 6-1 12 4 5 10 4 0 11 13 12 7 3 13-2l9 3 8-16Z" fill="${color.ghost}"/>
+      <path d="M203 221q-4-7 0-13m13 24q-6-8-2-16m13 14 7-13" fill="none"/>
     </g>
   </svg>`
 }

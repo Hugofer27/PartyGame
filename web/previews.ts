@@ -46,7 +46,7 @@ document.addEventListener('focusin', (event) => {
 document.addEventListener('focusout', (event) => { if (tileAt(event.target) === active) hidePreview() })
 document.addEventListener('pointerdown', (event) => {
   const tile = tileAt(event.target)
-  if (!tile || !event.isPrimary || event.pointerType === 'mouse') return
+  if (!tile?.querySelector('[data-preview]:not([data-preview=""])') || !event.isPrimary || event.pointerType === 'mouse') return
   const timer = window.setTimeout(() => {
     if (!touch) return
     touch.held = true

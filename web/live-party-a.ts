@@ -1,4 +1,5 @@
 import { t } from './i18n.ts'
+import { tilesScene } from './live-tiles-scene.ts'
 import {
   boundBody, bumpBodies, dash, distance, moveBody, rankPoints, ratioPoints,
   type PartyBody, type PartyGameFactory, type PartyWorld,
@@ -233,13 +234,14 @@ const hail: PartyGameFactory = (world) => {
 const COLUMNS = 12
 const ROWS = 7
 const TILE_BREAK = 800
-const TILE_JUMP = 500
+export const TILE_JUMP = 500
 const CARDINAL_MOVES = [[1, 0], [-1, 0], [0, 1], [0, -1]]
 
 const tiles: PartyGameFactory = (world) => {
   const width = world.width / COLUMNS
   const height = world.height / ROWS
   const fallAt = new Float64Array(COLUMNS * ROWS).fill(Infinity)
+  const scene = tilesScene(world.width, world.height, COLUMNS, ROWS)
   const ranks = new Map<string, number>()
   const goals = new Map<string, { index: number; jump: boolean }>()
   const cellAt = (x: number, y: number) => clamp(Math.floor(y / height), 0, ROWS - 1) * COLUMNS
@@ -265,29 +267,10 @@ const tiles: PartyGameFactory = (world) => {
       }
     },
     draw(ctx, time) {
-      arena(ctx, world, '#302048', '#564274')
-      for (let i = 0; i < fallAt.length; i++) {
-        const left = i % COLUMNS * width + 4
-        const top = Math.floor(i / COLUMNS) * height + 4
-        const life = fallAt[i] - time
-        if (life <= 0) continue
-        ctx.beginPath()
-        ctx.roundRect(left, top, width - 8, height - 8, 12)
-        ctx.fillStyle = life === Infinity ? i % 2 ? '#e5d6ff' : '#cdb7f0' : life > 360 ? '#ffd273' : '#fb935e'
-        ctx.fill()
-        if (life === Infinity) continue
-        ctx.beginPath()
-        ctx.moveTo(left + width * 0.12, top + height * 0.3)
-        ctx.lineTo(left + width * 0.43, top + height * 0.46)
-        ctx.lineTo(left + width * 0.29, top + height * 0.68)
-        ctx.lineTo(left + width * 0.74, top + height * 0.77)
-        ctx.moveTo(left + width * 0.43, top + height * 0.46)
-        ctx.lineTo(left + width * 0.81, top + height * 0.25)
-        ctx.strokeStyle = '#5e293d'
-        ctx.lineWidth = 6
-        ctx.stroke()
-      }
+      scene.paint(ctx, time, fallAt)
     },
+    tileSupported(x, y, time) { return time < fallAt[cellAt(x, y)] },
+    clipTileHole(ctx, x, y) { scene.clipHole(ctx, cellAt(x, y)) },
     stat(body) { return body.active ? t('En pie', 'Standing') : t('Fuera', 'Out') },
     points() { return rankPoints(world.bodies, ranks) },
     finished() { return remaining() <= 1 },

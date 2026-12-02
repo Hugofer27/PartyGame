@@ -100,17 +100,17 @@ export function ghostWardrobe({ hat, extra }: GhostLook) {
 }
 
 /** SVG del fantasma. `attrs` permite darle rol, etiqueta o tamaño. */
-export function ghostSvg({ color, hat, extra }: GhostLook, mood: Mood = 'idle', attrs = 'aria-hidden="true"') {
-  const ink = inkOf(color)
-  const body = BODY[color % BODY.length]
-  const accessory = EXTRA_ART[extra] ?? {}
+export function ghostSvg(look: GhostLook, mood: Mood = 'idle', attrs = 'aria-hidden="true"') {
+  const ink = inkOf(look.color)
+  const body = BODY[look.color % BODY.length]
+  const { accessory, hat } = ghostWardrobe(look)
   return `<svg class="ghost" viewBox="${VIEW}" ${attrs}>
     <ellipse cx="13" cy="72" rx="6.5" ry="4.6" transform="rotate(-28 13 72)" fill="${body}" stroke="${ink}" stroke-width="3.2"/>
     <ellipse cx="87" cy="72" rx="6.5" ry="4.6" transform="rotate(28 87 72)" fill="${body}" stroke="${ink}" stroke-width="3.2"/>
     <path d="${BODY_PATH}" fill="${body}" stroke="${ink}" stroke-width="3.6" stroke-linejoin="round"/>
     <ellipse cx="36" cy="38" rx="8" ry="5" transform="rotate(-32 36 38)" fill="#fff" opacity=".75"/>
     <ellipse cx="30" cy="68" rx="5" ry="3" fill="#ff8fb3" opacity=".55"/><ellipse cx="70" cy="68" rx="5" ry="3" fill="#ff8fb3" opacity=".55"/>
-    ${accessory.under ?? ''}${eyes(mood)}${mouth(mood)}${accessory.over ?? ''}${HAT_ART[hat] ?? ''}
+    ${accessory.under ?? ''}${eyes(mood)}${mouth(mood)}${accessory.over ?? ''}${hat}
   </svg>`
 }
 

@@ -31,6 +31,8 @@ export type PartyGame = {
   points(time: number): Record<string, number>
   finished?(): boolean
   bot?(body: PartyBody, time: number): { x: number; y: number; button?: boolean }
+  tileSupported?(x: number, y: number, time: number): boolean
+  clipTileHole?(context: CanvasRenderingContext2D, x: number, y: number): void
 }
 
 export type PartyGameFactory = (world: PartyWorld) => PartyGame

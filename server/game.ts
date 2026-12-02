@@ -1,6 +1,6 @@
 import {
-  BOT_LEVELS, EXTRAS, GAMES, GAME_KEYS, HATS, INK, LIVE_COUNTDOWN_MS, LIVE_GRACE_MS, MAX_PLAYERS, PARTY_ROUNDS, POINT_LIMIT, STROKE_LIMIT, gameMode, liveDuration, minimumPlayers,
-  type BotLevel, type Game, type Phase, type Playlist, type Role, type RoundView, type Snapshot, type Stroke,
+  BOT_LEVELS, BRINDIS_EXCLUSIVES, EXTRAS, GAMES, HATS, INK, LIVE_COUNTDOWN_MS, LIVE_GRACE_MS, MAX_PLAYERS, PARTY_ROUNDS, POINT_LIMIT, STROKE_LIMIT, gameMode, liveDuration, minimumPlayers, modeGames,
+  type BotLevel, type Game, type MatchMode, type Phase, type Playlist, type Role, type RoundView, type Snapshot, type Stroke,
 } from '../shared/protocol.ts'
 import { randomInt, shuffle } from './content.ts'
 import { BOT_CLUES, botAnswer, botDrawing, botTaps } from './bots.ts'
@@ -22,6 +22,7 @@ const TARGETS = ['Loro', 'Mariposa', 'Murciélago', 'Búho', 'Libélula', 'Colib
 const DECOYS = ['Cocodrilo', 'Gato', 'Delfín', 'Cangrejo', 'Caracol', 'Tortuga', 'Tigre', 'Pulpo']
 const CUE_MS = 2300
 const INTRO_MS = 8_000
+const BRINDIS_INTRO_MS = 6_000
 const RESULT_MS = 10_000
 const WHO_VOTE_MS = 12_000
 const WHO_REVEAL_MS = 5_000
@@ -63,6 +64,7 @@ export type Room = {
   code: string; hostToken: string; players: Player[]; phase: Phase; order: Game[];
   roundIndex: number; round: Round | null; matches: number; expiresAt: number;
   playlist?: Playlist
+  matchMode?: MatchMode
   selection?: Game[]
   botDifficulty?: BotLevel
   whoHistory?: string[]
@@ -92,10 +94,12 @@ export function authenticate(room: Room, token: unknown): Member | undefined {
 
 const ids = (room: Room) => room.players.map(({ id }) => id)
 const stepGame = (round: Round): StepGame<unknown> | undefined => STEP_GAMES[round.game]
+const matchMode = (room: Room) => room.matchMode ?? 'classic'
+const introDuration = (room: Room) => room.matchMode === 'brindis' ? BRINDIS_INTRO_MS : INTRO_MS
 
 function prepareRound(room: Room, now: number) {
   const game = room.order[room.roundIndex]
-  const round: Round = { id: crypto.randomUUID(), game, endsAt: now + INTRO_MS, drawings: {}, votes: {}, cueId: 0, taps: {} }
+  const round: Round = { id: crypto.randomUUID(), game, endsAt: now + introDuration(room), drawings: {}, votes: {}, cueId: 0, taps: {} }
   if (game === 'draw') round.prompt = shuffle(PROMPTS)[0]
   if (game === 'spy') {
     round.clueOrder = shuffle(room.players.map(({ id }) => id))
@@ -119,8 +123,8 @@ function prepareRound(room: Room, now: number) {
   room.phase = 'intro'
 }
 
-function begin(room: Room, round: Round, now: number) {
-  if (stepGame(round)) { enterStep(room, round, 0, now); return }
+function begin(room: Room, round: Round, now: number, online: Set<string>) {
+  if (stepGame(round)) { enterStep(room, round, 0, now, online); return }
   if (gameMode(round.game) === 'live') {
     room.phase = 'live'
     round.phaseStartedAt = now
@@ -131,7 +135,7 @@ function begin(room: Room, round: Round, now: number) {
   round.endsAt = now + { draw: 45_000, spy: 60_000, trap: CUE_MS }[round.game as 'draw' | 'spy' | 'trap']
 }
 
-function enterStep(room: Room, round: Round, step: number, now: number) {
+function enterStep(room: Room, round: Round, step: number, now: number, online: Set<string>) {
   const module = stepGame(round)!
   round.step = step
   round.answers![step] ??= {}
@@ -141,18 +145,18 @@ function enterStep(room: Room, round: Round, step: number, now: number) {
     room.phase = 'show'
     round.phaseStartedAt = now
     round.endsAt = now + show
-  } else startPlay(room, round, now)
+  } else startPlay(room, round, now, online)
 }
 
-function startPlay(room: Room, round: Round, now: number) {
+function startPlay(room: Room, round: Round, now: number, online: Set<string>) {
   const module = stepGame(round)!
-  module.enter?.(round.data, round.step!, round.answers!)
+  module.enter?.(round.data, round.step!, round.answers!, presentIds(room, online))
   room.phase = 'play'
   round.phaseStartedAt = now
   round.endsAt = now + module.timing(round.data, round.step!).play
 }
 
-function endPlay(room: Room, round: Round, now: number) {
+function endPlay(room: Room, round: Round, now: number, online: Set<string>) {
   const module = stepGame(round)!
   const step = round.step!
   const earned = module.score(round.data, step, round.answers!, ids(room))
@@ -163,16 +167,16 @@ function endPlay(room: Room, round: Round, now: number) {
     room.phase = 'reveal'
     round.phaseStartedAt = now
     round.endsAt = now + reveal
-  } else nextStep(room, round, now)
+  } else nextStep(room, round, now, online)
 }
 
-function nextStep(room: Room, round: Round, now: number) {
+function nextStep(room: Room, round: Round, now: number, online: Set<string>) {
   const module = stepGame(round)!
-  if (round.step! + 1 < module.steps(round.data)) enterStep(room, round, round.step! + 1, now)
-  else finish(room, round, now)
+  if (round.step! + 1 < module.steps(round.data)) enterStep(room, round, round.step! + 1, now, online)
+  else finish(room, round, now, online)
 }
 
-function finish(room: Room, round: Round, now: number) {
+function finish(room: Room, round: Round, now: number, online: Set<string>) {
   const points: Record<string, number> = Object.fromEntries(room.players.map(({ id }) => [id, 0]))
   const votes: Record<string, number> = {}
   for (const id of Object.values(round.votes)) votes[id] = (votes[id] ?? 0) + 1
@@ -203,6 +207,13 @@ function finish(room: Room, round: Round, now: number) {
   for (const player of room.players) player.score += points[player.id]
   const classicVotes = round.game === 'draw' || round.game === 'spy'
   round.result = { points, ...(classicVotes && { votes }), spyId: round.spyId, words: round.words }
+  if (room.matchMode === 'brindis') {
+    const lowest = Math.min(...Object.values(points))
+    const last = room.players.filter(({ id }) => points[id] === lowest)
+    const player = last[0]
+    round.result.brindis = last.length > 1 ? { kind: 'tie' } : player && !player.bot && online.has(player.id)
+      ? { kind: 'invite', playerId: player.id } : { kind: 'none' }
+  }
   round.endsAt = now + RESULT_MS
   room.phase = 'result'
 }
@@ -217,6 +228,10 @@ function botTurnKey(room: Room, round: Round) {
   return `${room.phase}:${round.step ?? ''}:${round.cueId}`
 }
 
+function stepBotTurn(room: Room, round: Round, present: string[]) {
+  return stepGame(round)?.bot?.(round.data, round.step!, round.answers!, room.players.flatMap(({ id, color, bot }) => bot ? [{ id, color, bot }] : []), present)
+}
+
 function botDeadline(room: Room): number {
   const round = room.round
   if (!round?.endsAt || round.pausedAt !== undefined || !room.players.some(({ bot }) => bot)) return Infinity
@@ -227,6 +242,10 @@ function botDeadline(room: Room): number {
     case 'vote': return round.endsAt - 22_000
     case 'clues': return room.players.every(({ bot }) => bot) ? round.endsAt - 55_000 : Infinity
     case 'play': {
+      if (stepGame(round)?.bot) {
+        const turn = stepBotTurn(room, round, ids(room))
+        return turn ? round.phaseStartedAt! + turn.elapsed : Infinity
+      }
       if (round.game === 'turbo') return round.turboBotAt ?? round.phaseStartedAt! + 900
       if (round.game === 'clock') return round.endsAt - 900
       return round.phaseStartedAt! + (round.game === 'bluff' && round.step === 0 ? 5_000 : 2_500)
@@ -241,6 +260,11 @@ export function nextRoomEvent(room: Room) {
 
 function takeBotTurn(room: Room, round: Round, now: number, online: Set<string>) {
   const turn = botTurnKey(room, round)
+  if (room.phase === 'play' && stepGame(round)?.bot) {
+    const bot = stepBotTurn(room, round, presentIds(room, online))
+    if (!bot || act(room, { role: 'player', id: bot.id }, { type: 'answer', roundId: round.id, step: round.step, value: bot.value }, now, online) !== undefined) round.botTurn = turn
+    return
+  }
   const turbo = room.phase === 'play' && round.game === 'turbo'
   if (turbo && now + 900 < round.endsAt!) round.turboBotAt = now + 750
   else round.botTurn = turn
@@ -277,7 +301,7 @@ export function advanceTime(room: Room, now: number, online = new Set<string>())
 
 export function restoreRoundTimer(room: Room, now: number): boolean {
   if (!room.round || room.round.endsAt !== null) return false
-  if (room.phase === 'intro') room.round.endsAt = now + INTRO_MS
+  if (room.phase === 'intro') room.round.endsAt = now + introDuration(room)
   else if (room.phase === 'result') room.round.endsAt = now + RESULT_MS
   else if (room.phase === 'whoVote') room.round.endsAt = now + WHO_VOTE_MS
   else if (room.phase === 'whoReveal') room.round.endsAt = now + WHO_REVEAL_MS
@@ -300,26 +324,26 @@ function openWhoVote(room: Room, round: Round, now: number, online: Set<string>)
 }
 
 function advancePhase(room: Room, round: Round, now: number, online = new Set<string>()) {
-  if (room.phase === 'intro') { begin(room, round, now); return }
+  if (room.phase === 'intro') { begin(room, round, now, online); return }
   if (room.phase === 'whoVote') {
     room.phase = 'whoReveal'
     round.endsAt = now + WHO_REVEAL_MS
     return
   }
   if (room.phase === 'result' || room.phase === 'whoReveal') {
-    if (room.phase === 'result' && room.roundIndex + 1 < room.order.length && openWhoVote(room, round, now, online)) return
+    if (room.phase === 'result' && matchMode(room) === 'classic' && room.roundIndex + 1 < room.order.length && openWhoVote(room, round, now, online)) return
     room.roundIndex++
     if (room.roundIndex < room.order.length) prepareRound(room, now)
     else { room.phase = 'finished'; room.round = null }
     return
   }
-  if (room.phase === 'show') { startPlay(room, round, now); return }
-  if (room.phase === 'play') { endPlay(room, round, now); return }
-  if (room.phase === 'reveal') { nextStep(room, round, now); return }
-  if (room.phase === 'live') { finish(room, round, now); return }
+  if (room.phase === 'show') { startPlay(room, round, now, online); return }
+  if (room.phase === 'play') { endPlay(room, round, now, online); return }
+  if (room.phase === 'reveal') { nextStep(room, round, now, online); return }
+  if (room.phase === 'live') { finish(room, round, now, online); return }
   if (room.phase === 'draw' || room.phase === 'clues') {
     if (room.phase === 'draw' && (room.players.length === 2 || Object.keys(round.drawings).length < 2)) {
-      finish(room, round, now)
+      finish(room, round, now, online)
     } else {
       room.phase = 'vote'
       round.endsAt = now + 25_000
@@ -331,7 +355,7 @@ function advancePhase(room: Room, round: Round, now: number, online = new Set<st
     round.endsAt = now + CUE_MS
     return
   }
-  finish(room, round, now)
+  finish(room, round, now, online)
 }
 
 function validStrokes(value: unknown): value is Stroke[] {
@@ -357,20 +381,29 @@ function captain(room: Room, online: Set<string>) {
 }
 
 const isPresent = (player: Player, online: Set<string>) => Boolean(player.bot) || online.has(player.id)
+const presentIds = (room: Room, online: Set<string>) => room.players.filter((player) => isPresent(player, online)).map(({ id }) => id)
 
 /** Party rápido: cinco minijuegos distintos al azar entre los que admiten a este grupo. */
-export function partyOrder(count: number): Game[] {
-  return shuffle(GAME_KEYS.filter((game) => count >= GAMES[game].minPlayers)).slice(0, PARTY_ROUNDS)
+export function partyOrder(count: number, mode: MatchMode = 'classic'): Game[] {
+  const eligible = shuffle(modeGames(mode).filter((game) => count >= GAMES[game].minPlayers))
+  const order = eligible.slice(0, PARTY_ROUNDS)
+  if (mode === 'brindis' && !order.some((game) => BRINDIS_EXCLUSIVES.includes(game))) {
+    const exclusive = eligible.find((game) => BRINDIS_EXCLUSIVES.includes(game))
+    if (exclusive) order[randomInt(0, order.length - 1)] = exclusive
+  }
+  return order
 }
 
 function startMatch(room: Room, now: number, online: Set<string>) {
   const playlist = room.playlist ?? 'party'
   const count = room.players.filter((player) => isPresent(player, online)).length
+  const catalog = modeGames(matchMode(room))
+  if (playlist === 'custom' ? room.selection?.some((game) => !catalog.includes(game)) : playlist !== 'party' && !catalog.includes(playlist)) return 'Elige minijuegos disponibles.'
   const minimum = minimumPlayers(playlist, room.selection)
   if (playlist === 'custom' && !room.selection?.length) return 'Selecciona al menos un minijuego.'
   if (count < minimum) return `Se necesitan ${minimum} jugadores conectados para empezar.`
   if (room.players.some((player) => !isPresent(player, online))) return 'Espera a los jugadores desconectados o quítalos del lobby.'
-  room.order = playlist === 'party' ? partyOrder(count) : playlist === 'custom' ? [...room.selection!] : [playlist]
+  room.order = playlist === 'party' ? partyOrder(count, matchMode(room)) : playlist === 'custom' ? [...room.selection!] : [playlist]
   room.whoHistory = []
   room.matches++
   room.roundIndex = 0
@@ -432,20 +465,32 @@ export function act(room: Room, member: Member, input: Record<string, unknown>, 
     const points = validLivePoints(room, input.points)
     if (!points) return 'Resultado inválido.'
     round.livePoints = points
-    finish(room, round, now)
+    finish(room, round, now, online)
     return
   }
   if (canLead) {
     if (type === 'start' && room.phase === 'lobby') return startMatch(room, now, online)
+    if (type === 'matchMode' && room.phase === 'lobby') {
+      const mode = input.mode
+      if (mode !== 'classic' && mode !== 'brindis') return 'Elige un modo disponible.'
+      if (mode === matchMode(room)) return ''
+      room.matchMode = mode
+      const catalog = modeGames(mode)
+      room.selection = room.selection?.filter((game) => catalog.includes(game))
+      const playlist = room.playlist
+      if (playlist === 'custom' ? !room.selection?.length : playlist && playlist !== 'party' && !catalog.includes(playlist)) room.playlist = 'party'
+      return
+    }
     if (type === 'playlist' && room.phase === 'lobby') {
       const playlist = input.playlist
-      if (playlist !== 'party' && !GAME_KEYS.some((game) => game === playlist)) return 'Elige un minijuego disponible.'
+      if (playlist !== 'party' && !modeGames(matchMode(room)).some((game) => game === playlist)) return 'Elige un minijuego disponible.'
       room.playlist = playlist as Playlist
       return
     }
     if (type === 'selection' && room.phase === 'lobby') {
       const games = input.games
-      if (!Array.isArray(games) || games.length > GAME_KEYS.length || !games.every((game) => GAME_KEYS.includes(game)) || new Set(games).size !== games.length) return 'Elige minijuegos disponibles.'
+      const catalog = modeGames(matchMode(room))
+      if (!Array.isArray(games) || games.length > catalog.length || !games.every((game) => catalog.includes(game)) || new Set(games).size !== games.length) return 'Elige minijuegos disponibles.'
       room.selection = [...games]
       room.playlist = 'custom'
       return
@@ -481,38 +526,43 @@ export function act(room: Room, member: Member, input: Record<string, unknown>, 
       return
     }
     if (round && roundId === round.id) {
-      if (type === 'launch' && room.phase === 'intro') { advancePhase(room, round, now); return }
-      if (type === 'skip' && room.phase === 'clues') { advancePhase(room, round, now); return }
+      if (type === 'launch' && room.phase === 'intro') { advancePhase(room, round, now, online); return }
+      if (type === 'skip' && room.phase === 'clues') { advancePhase(room, round, now, online); return }
       if (type === 'next' && (room.phase === 'result' || room.phase === 'reveal' || room.phase === 'whoReveal')) { advancePhase(room, round, now, online); return }
     }
   }
 
   if (id && round && roundId === round.id && room.players.some((player) => player.id === id)) {
+    if (type === 'passBrindis' && room.phase === 'result' && round.result?.brindis?.kind === 'invite' && round.result.brindis.playerId === id) {
+      round.result.brindis = { kind: 'passed', playerId: id }
+      return
+    }
     if (type === 'answer') {
       const module = stepGame(round)
       const step = round.step
-      if (!module || room.phase !== 'play' || step === undefined || input.step !== step) return ''
+      if (!module || room.phase !== 'play' || step === undefined || input.step !== step || now >= round.endsAt!) return ''
       const answers = round.answers![step]
-      const accepted = module.accept(round.data, step, input.value, { id, now, startedAt: round.phaseStartedAt!, previous: answers[id] })
+      const present = presentIds(room, online)
+      const accepted = module.accept(round.data, step, input.value, { id, now, startedAt: round.phaseStartedAt!, previous: answers[id], present })
       if (typeof accepted === 'string') return accepted
       if (accepted.value === answers[id]) return ''
       answers[id] = accepted.value
-      const present = room.players.filter((player) => isPresent(player, online))
-      if (module.waitAll && present.every((player) => answers[player.id] !== undefined)) endPlay(room, round, now)
+      if (module.playLimit) round.endsAt = round.phaseStartedAt! + (module.playLimit(round.data, step) ?? module.timing(round.data, step).play)
+      if (now >= round.endsAt! || (module.waitAll && present.every((player) => answers[player] !== undefined))) endPlay(room, round, now, online)
       return
     }
     if (type === 'draw' && room.phase === 'draw') {
       if (round.drawings[id]) return 'Ya enviaste tu dibujo.'
       if (!validStrokes(input.strokes)) return 'Haz al menos un trazo y respeta el límite del lienzo.'
       round.drawings[id] = input.strokes.map(({ color, points }) => ({ color, points }))
-      if (Object.keys(round.drawings).length === room.players.length) advancePhase(room, round, now)
+      if (Object.keys(round.drawings).length === room.players.length) advancePhase(room, round, now, online)
       return
     }
     if (type === 'vote' && room.phase === 'vote') {
       if (round.votes[id]) return 'Ya registramos tu voto.'
       if (typeof playerId !== 'string' || id === playerId || !room.players.some((player) => player.id === playerId) || (round.game === 'draw' && !round.drawings[playerId])) return 'Elige otra opción para votar.'
       round.votes[id] = playerId
-      if (room.players.filter((player) => canVote(round, player.id)).every((player) => round.votes[player.id])) finish(room, round, now)
+      if (room.players.filter((player) => canVote(round, player.id)).every((player) => round.votes[player.id])) finish(room, round, now, online)
       return
     }
     if (type === 'whoVote' && room.phase === 'whoVote' && round.who) {
@@ -530,7 +580,7 @@ export function act(room: Room, member: Member, input: Record<string, unknown>, 
       return
     }
   }
-  if (type === 'answer' || type === 'whoVote') return ''
+  if (type === 'answer' || type === 'whoVote' || type === 'passBrindis') return ''
   return 'Esa acción ya no está disponible.'
 }
 
@@ -539,7 +589,7 @@ export function snapshot(room: Room, member: Member, online: Set<string>, now: n
   const { round, phase } = room
   const captainId = captain(room, online)
   const state: Snapshot = {
-    type: 'state', serverTime: now, code: room.code, phase, playlist: room.playlist ?? 'party', selection: room.selection, botDifficulty: room.botDifficulty, captainId, round: null,
+    type: 'state', serverTime: now, code: room.code, phase, playlist: room.playlist ?? 'party', matchMode: matchMode(room), selection: room.selection, botDifficulty: room.botDifficulty, captainId, round: null,
     you: { role, id, canLead: role === 'host' || Boolean(id && id === captainId) },
     players: room.players.map((player) => ({ id: player.id, name: player.name, color: player.color, score: player.score, online: isPresent(player, online), ready: Boolean(player.bot || player.ready), hat: player.hat ?? 0, extra: player.extra ?? 0, bot: player.bot })),
   }
@@ -575,6 +625,7 @@ export function snapshot(room: Room, member: Member, online: Set<string>, now: n
   }
   const module = stepGame(round)
   if (module && (phase === 'show' || phase === 'play' || phase === 'reveal')) {
+    if (phase === 'play' && module.hiddenTimer) view.endsAt = null
     const step = round.step!
     const answers = round.answers![step] ?? {}
     view.step = step

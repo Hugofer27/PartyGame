@@ -11,6 +11,12 @@ export const SHAPES = ['círculos', 'triángulos', 'cuadrados', 'estrellas'] as 
 /** Eco: pausa inicial y duración de cada figura en la tele. */
 export const ECHO_LEAD_MS = 900
 export const ECHO_BEAT_MS = 750
+export const BRINDIS_COUNT_TARGET = 12
+export const BRINDIS_COUNT_WINDOW_MS = 350
+export const BRINDIS_COUNT_COOLDOWN_MS = 1_100
+export const BRINDIS_PASS_MS = 450
+export const BRINDIS_RUSH_MS = 4_000
+export const bankValue = (elapsed: number) => Math.min(33, 1 + Math.floor(Math.max(0, elapsed) / 260))
 
 /**
  * `classic`: reglas propias en server/game.ts.
@@ -46,13 +52,20 @@ export const GAMES = {
   dodge: { name: 'Quemados', label: 'Puntería', minPlayers: 2, mode: 'live', duration: 45_000, rule: 'Recoge una pelota, apunta con el joystick y lánzala. Sumas por acertar y pierdes puntos si te queman.' },
   higher: { name: '¿Más o menos?', label: 'Cultura', minPlayers: 2, mode: 'step', rule: 'Compara los dos datos que muestra la tele. Adivina si el segundo número es mayor o menor. Acertar los seis da un bono.' },
   estimate: { name: 'Al tanteo', label: 'Estimación', minPlayers: 2, mode: 'step', rule: 'Escribe tu estimación en el teléfono. Cuanto más te acerques a la respuesta, más puntos sumas.' },
+  bank: { name: 'Me planto', label: 'Riesgo', minPlayers: 2, mode: 'step', rule: 'El contador sube hasta que se rompe. Toca «Me planto» para guardar tus puntos. Si se rompe antes, sacas cero en esa manga.' },
+  hot: { name: 'Fantasma caliente', label: 'Pases', minPlayers: 3, mode: 'step', rule: 'Retén al fantasma para sumar puntos y pásalo a tiempo. Si estalla contigo, pierdes tus puntos de esa manga.' },
+  cursed: { name: 'Cuenta maldita', label: 'Coordinación', minPlayers: 3, mode: 'step', rule: 'Toca para contar hasta 12. Si dos tocan casi a la vez, ambos pierden un punto. Cada toque limpio suma uno y cerrar la cuenta da un bono.' },
 } as const satisfies Record<string, GameInfo>
 
 export type Game = keyof typeof GAMES
 export type Playlist = 'party' | 'custom' | Game
+export type MatchMode = 'classic' | 'brindis'
 export const BOT_LEVELS = ['easy', 'normal', 'hard'] as const
 export type BotLevel = typeof BOT_LEVELS[number]
-export const GAME_KEYS = Object.keys(GAMES) as Game[]
+export const BRINDIS_EXCLUSIVES: readonly Game[] = ['bank', 'hot', 'cursed']
+export const GAME_KEYS = (Object.keys(GAMES) as Game[]).filter((game) => !BRINDIS_EXCLUSIVES.includes(game))
+const BRINDIS_GAMES: readonly Game[] = ['sumo', 'hail', 'tiles', 'turbo', 'trap', 'tag', 'chairs', 'majority', ...BRINDIS_EXCLUSIVES]
+export const modeGames = (mode: MatchMode) => mode === 'brindis' ? BRINDIS_GAMES : GAME_KEYS
 export const gameMode = (game: Game): GameMode => GAMES[game].mode
 export const liveDuration = (game: Game) => (GAMES[game] as GameInfo).duration ?? 0
 
@@ -87,6 +100,11 @@ export type StepData =
   | { kind: 'turbo'; counts: Record<string, number> }
   | { kind: 'higher'; metric: string; first: string; second: string; firstValue: number; secondValue?: number; correct?: 0 | 1; picks?: Record<string, number | null> }
   | { kind: 'estimate'; question: string; answer?: number; guesses?: Record<string, number | null> }
+  | { kind: 'bank'; banked: Record<string, number> }
+  | { kind: 'hot'; holder?: string; heldSince: number }
+  | { kind: 'cursed'; count: number; collision?: [string, string]; closer?: string }
+
+export type BrindisResult = { kind: 'tie' | 'none' } | { kind: 'invite' | 'passed'; playerId: string }
 
 export type WhoView = {
   question: { es: string; en: string }
@@ -119,7 +137,7 @@ export type RoundView = {
   expected?: number
   stepPoints?: Record<string, number>
   who?: WhoView
-  result?: { points: Record<string, number>; votes?: Record<string, number>; spyId?: string; words?: string[]; trapStats?: Record<string, { hits: number; misses: number }> }
+  result?: { points: Record<string, number>; votes?: Record<string, number>; spyId?: string; words?: string[]; trapStats?: Record<string, { hits: number; misses: number }>; brindis?: BrindisResult }
 }
 
 export type Snapshot = {
@@ -128,6 +146,7 @@ export type Snapshot = {
   code: string
   phase: Phase
   playlist: Playlist
+  matchMode: MatchMode
   selection?: Game[]
   botDifficulty?: BotLevel
   captainId?: string
@@ -146,6 +165,8 @@ export type Action =
   | { type: 'ready'; ready: boolean }
   | ({ type: 'look' } & Look)
   | { type: 'playlist'; playlist: Playlist }
+  | { type: 'matchMode'; mode: MatchMode }
+  | { type: 'passBrindis'; roundId: string }
   | { type: 'remove'; playerId: string }
   | { type: 'launch' | 'skip' | 'next'; roundId: string }
   | { type: 'draw'; roundId: string; strokes: Stroke[] }

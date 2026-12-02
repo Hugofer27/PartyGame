@@ -24,7 +24,7 @@ En el teléfono, el botón de pantalla completa intenta activar el modo horizont
 
 ## Minijuegos
 
-Hay 25 minijuegos. Cada ronda reparte hasta 100 puntos por persona. Las reglas y la puntuación están en [docs/minijuegos.md](docs/minijuegos.md).
+Hay 25 minijuegos clásicos y tres exclusivos de **Brindis**. Elige Brindis en la sala o en el selector de minijuegos para jugar con música propia y un sorbo opcional al quedar en último lugar. Cada ronda reparte hasta 100 puntos por persona. Las reglas y la puntuación están en [docs/minijuegos.md](docs/minijuegos.md).
 
 - **Dibujo a ciegas**. Dibuja la consigna, mira la revelación en la tele y vota por otro dibujo. Entre dos, cada dibujo enviado suma puntos.
 - **El infiltrado**. Da una pista en voz alta sobre tu palabra privada y vota por quien creas que recibió la palabra distinta. Para tres o más personas.

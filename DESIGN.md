@@ -8,7 +8,7 @@ Bricolage Grotesque Variable lleva los títulos y los números. DM Sans Variable
 
 The Ghosthouse Show abre con Juan Channel y dos fantasmas frente a la mansión. El fondo es midnight, las superficies son mansion y el botón para crear una sala usa ectoplasm. Unirse con código queda junto a esa acción. Bricolage Grotesque da voz a los títulos y Plus Jakarta Sans al texto y los controles. Debajo, el catálogo permite filtrar por acción, ingenio y juegos sociales antes de explicar cómo entrar por QR o código.
 
-El catálogo usa capturas de las vistas reales del juego en `web/assets/previews/` y `web/assets/catalog/`. Las capturas con texto tienen variantes en español e inglés.
+El catálogo y el selector de la sala usan capturas de las vistas reales del juego en `web/assets/previews/` y `web/assets/catalog/`. Las capturas con texto tienen variantes en español e inglés. La guía incluye un video de Pintarrajo, A empujones y Dibujo a ciegas. Se reproduce en silencio mientras está visible. El botón permite reproducirlo o pausarlo. Con movimiento reducido, la imagen fija se muestra al abrir la portada.
 
 ## Ilustración original
 

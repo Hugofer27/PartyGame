@@ -1,6 +1,6 @@
 # Minijuegos de JuegoParty
 
-Especificación de los 25 minijuegos. Describe reglas, entradas, puntuación y valores de ajuste. Los valores numéricos son hipótesis pendientes de validar con un grupo real.
+Especificación de los 25 minijuegos clásicos y los tres exclusivos de Brindis. Describe reglas, entradas, puntuación y valores de ajuste. Los valores numéricos son hipótesis pendientes de validar con un grupo real.
 
 ## Promesa para el grupo
 
@@ -11,7 +11,7 @@ Una tele reúne a todos y cada teléfono es un control. Cada ronda se entiende e
 - **Ronda**: intro (8 s, se lee la regla) → juego → resultado (10 s, marcador).
 - **Puntos**: cada ronda reparte hasta **100 puntos por persona**. Así todos los minijuegos pesan lo mismo en el marcador.
 - **Party rápido**: 5 minijuegos distintos al azar entre los que admiten al número de personas conectadas.
-- **Entre rondas**: con al menos dos personas conectadas, se elige una pregunta «¿Quién del grupo?» sin repetirla en la partida. Cada persona puede votar una vez, incluso por sí misma. La votación dura hasta 12 s, el recuento se ve durante 5 s y el marcador no cambia.
+- **Entre rondas en Clásico**: con al menos dos personas conectadas, se elige una pregunta «¿Quién del grupo?» sin repetirla en la partida. Cada persona puede votar una vez, incluso por sí misma. La votación dura hasta 12 s, el recuento se ve durante 5 s y el marcador no cambia.
 - **Juegos por pasos** (`step`): cada paso pasa por *show* (solo mira la tele), *play* (responden los teléfonos) y *reveal* (la tele explica quién sumó). Si toda la gente conectada ya respondió, el paso termina antes.
 - **Juegos en vivo** (`live`): el teléfono es un joystick con un botón. La tele corre la física y al final reporta los puntos. El servidor acepta el resultado solo de la tele y lo limita a 0–100.
 
@@ -106,6 +106,18 @@ Los doce minijuegos nuevos se detallan en [Ideas de minijuegos](ideas-20-minijue
 - La latencia del joystick depende de la red: va teléfono → servidor → tele sin guardar estado, pero no hay predicción.
 - La física avanza con paso fijo de 1/60 s. Si la pestaña de la tele queda en segundo plano, un vigilante sigue avanzando la ronda y reporta los puntos.
 - Si la tele se recarga a mitad de ronda, la simulación vuelve a empezar desde la posición inicial con el tiempo restante.
+
+## Brindis
+
+La tele y el teléfono de quien dirige la sala comparten la elección de modo. El catálogo de Brindis reúne A empujones, Granizo, Baldosas, Turbo, La trampa del botón, La mancha, Silla libre y La mayoría manda, además de los tres juegos de esta sección. Party rápido sortea cinco juegos distintos que admiten al grupo y reserva al menos un lugar para un exclusivo.
+
+La intro dura seis segundos y la siguiente ronda empieza después del resultado. El último lugar se decide con los puntos de la ronda. Si queda una sola persona conectada en último lugar, puede dar un sorbo de su bebida o tocar «Paso». En caso de empate en último lugar se salta el brindis.
+
+| Exclusivo | Jugadores | Regla y puntuación |
+| --- | --- | --- |
+| Me planto | 2–8 | Tres mangas. El contador suma un punto cada 260 ms hasta 33. La persona guarda el valor al tocar «Me planto». El contador se rompe en un momento aleatorio y quien siga jugando recibe cero en esa manga. |
+| Fantasma caliente | 3–8 | Tres mangas. Quien tiene al fantasma elige a quién pasarlo. Se suma un punto por cada 210 ms que lo haya retenido antes de pasar, hasta 33 por manga. Quien lo tenga cuando estalle pierde los puntos de la manga. |
+| Cuenta maldita | 3–8 | Suban de cero a doce en 26 s. Un toque limpio suma un punto. Dos toques separados por menos de 350 ms se anulan y descuentan un punto a cada persona. Cerrar la cuenta suma tres puntos extra. El resultado se lleva a la escala de 0 a 100 de la ronda. |
 
 ## Preguntas para la primera prueba con gente
 

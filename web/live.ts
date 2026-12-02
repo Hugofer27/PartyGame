@@ -4,8 +4,12 @@ import { sfx } from './sound.ts'
 import { t as gameText } from './i18n.ts'
 import { PLAYER_INK, avatar, escape } from './ui.ts'
 import type { PartyBody, PartyGame } from './live-party-core.ts'
-import { partyGamesA } from './live-party-a.ts'
+import { partyGamesA, TILE_JUMP } from './live-party-a.ts'
 import { partyGamesB } from './live-party-b.ts'
+import { SUMO_CAMERA, TILES_CAMERA, type DioramaCamera } from './live-diorama.ts'
+import { drawVinylGhost, type VinylMood } from './live-ghost.ts'
+import { drawSumoScene, sumoAvatar, sumoAvatarImage, sumoEffectImage } from './live-sumo-scene.ts'
+import { showColors } from '../tailwind.config.ts'
 
 /**
  * Juegos en vivo: cada teléfono manda su joystick, el servidor lo reenvía a la tele y la tele
@@ -44,6 +48,7 @@ type Sim = {
   simTime: number; drawnAt: number; legendAt: number
   canvas?: HTMLCanvasElement; legend?: HTMLElement | null
   effects: Effect[]; event?: { fallen: string; pusher?: string }
+  shakeAt?: number; shake?: Animation
   party?: { game: PartyGame; bodies: PartyBody[]; botButtonAt: number[] }
   finalPoints?: Record<string, number>
   report: (points: Record<string, number>) => boolean
@@ -433,7 +438,10 @@ function legend(world: Sim) {
       : world.game === 'sumo'
       ? `${body.kos} ${body.kos === 1 ? gameText('sacada', 'knockout') : gameText('sacadas', 'knockouts')} · ${body.falls} ${body.falls === 1 ? gameText('caída', 'fall') : gameText('caídas', 'falls')}`
       : `${Math.round(100 * cells(world, body) / total)} %`
-    return `<li>${avatar(body)}<span class="player-name">${escape(body.name)}</span><small>${escape(stat)}</small></li>`
+    const portrait = world.game === 'sumo'
+      ? sumoAvatar(body, body.outAt !== undefined ? 'ko' : world.simTime < body.cheerUntil ? 'happy' : 'idle')
+      : avatar(body)
+    return `<li>${portrait}<span class="player-name">${escape(body.name)}</span><small>${escape(stat)}</small></li>`
   }).join('')
   if (world.legend.innerHTML !== rows) world.legend.innerHTML = rows
   const event = document.getElementById('live-event')
@@ -447,6 +455,7 @@ function legend(world: Sim) {
 function addEffect(world: Sim, effect: Effect) {
   if (world.effects.length >= 32) world.effects.shift()
   world.effects.push(effect)
+  if (world.game === 'sumo' && (effect.kind === 'impact' || effect.kind === 'fall')) world.shakeAt = effect.at
 }
 
 function drawEffects(context: CanvasRenderingContext2D, world: Sim, t: number, underPlayers: boolean) {
@@ -491,34 +500,13 @@ function draw(world: Sim, t: number) {
   if (!context) return
   context.clearRect(0, 0, W, H)
   const partyTime = Math.max(0, t - LIVE_COUNTDOWN_MS)
+  const camera = world.game === 'sumo' ? SUMO_CAMERA : world.game === 'tiles' ? TILES_CAMERA : undefined
   if (world.party) {
     context.save()
     world.party.game.draw(context, partyTime)
     context.restore()
   } else if (world.game === 'sumo') {
-    context.fillStyle = '#a588d5'
-    context.fillRect(0, 0, W, H)
-    context.fillStyle = '#61449a'
-    context.beginPath()
-    context.ellipse(SUMO.cx, SUMO.cy + 24, SUMO.radius + 1, SUMO.radius, 0, 0, Math.PI * 2)
-    context.fill()
-    context.beginPath()
-    context.arc(SUMO.cx, SUMO.cy, SUMO.radius, 0, Math.PI * 2)
-    const deck = context.createLinearGradient(0, SUMO.cy - SUMO.radius, 0, SUMO.cy + SUMO.radius)
-    deck.addColorStop(0, '#fff6ff')
-    deck.addColorStop(1, '#d9c3fc')
-    context.fillStyle = deck
-    context.fill()
-    context.lineWidth = 14
-    context.strokeStyle = '#5529cf'
-    context.stroke()
-    context.beginPath()
-    context.setLineDash([18, 16])
-    context.arc(SUMO.cx, SUMO.cy, SUMO.radius * 0.45, 0, Math.PI * 2)
-    context.lineWidth = 4
-    context.strokeStyle = '#d6c8f5'
-    context.stroke()
-    context.setLineDash([])
+    drawSumoScene(context, SUMO)
   } else {
     const cellW = W / PAINT.cols
     const cellH = H / PAINT.rows
@@ -537,6 +525,54 @@ function draw(world: Sim, t: number) {
   }
 
   world.effects = world.effects.filter(({ at }) => t - at < 420)
+  if (world.shakeAt !== undefined) {
+    const fresh = t - world.shakeAt < 150
+    world.shakeAt = undefined
+    if (fresh && !reducedMotion.matches && !document.hidden) {
+      world.shake?.cancel()
+      world.shake = world.canvas!.animate([
+        { transform: 'translate(0, 0)' },
+        { transform: 'translate(-5px, 3px)' },
+        { transform: 'translate(4px, -2px)' },
+        { transform: 'translate(-2px, 1px)' },
+        { transform: 'translate(0, 0)' },
+      ], 150)
+    }
+  }
+  if (camera) drawDioramaActors(context, camera, world, t, partyTime)
+  else drawFlatActors(context, world, t, partyTime)
+
+  context.textAlign = 'center'
+  context.textBaseline = 'middle'
+  const remaining = Math.max(0, Math.ceil((LIVE_COUNTDOWN_MS + world.duration - t) / 1000))
+  if (t >= LIVE_COUNTDOWN_MS && world.game !== 'sumo') {
+    context.font = '800 54px "Bricolage Grotesque Variable", sans-serif'
+    if ((world.party || camera) && !world.ended) {
+      context.fillStyle = camera ? '#211b20ed' : '#271947e8'
+      context.beginPath()
+      context.roundRect(W - 135, 22, 110, 77, camera ? 16 : 24)
+      context.fill()
+    }
+    context.fillStyle = camera ? '#fff0d6' : world.party ? '#ffffff' : '#271947'
+    context.fillText(world.ended ? '' : `${remaining}`, W - 80, 62)
+  }
+  const overlay = t < LIVE_COUNTDOWN_MS ? String(Math.ceil((LIVE_COUNTDOWN_MS - t) / 1000)) : t < LIVE_COUNTDOWN_MS + 700 ? gameText('¡Ya!', 'Go!') : world.ended ? gameText('¡Tiempo!', 'Time!') : ''
+  if (overlay) {
+    const sumo = world.game === 'sumo'
+    context.fillStyle = sumo ? showColors.ink : camera ? '#211b20ea' : '#271947cc'
+    context.beginPath()
+    if (camera) {
+      const width = overlay.length > 3 ? 264 : 150
+      context.roundRect((W - width) / 2, sumo ? 49 : 22, width, sumo ? 96 : 80, 17)
+    } else context.roundRect(W / 2 - 260, H / 2 - 110, 520, 220, 36)
+    context.fill()
+    context.fillStyle = sumo ? showColors.volt : camera ? '#fff0d6' : '#e5fa73'
+    context.font = `850 ${sumo ? 65 : camera ? 52 : 150}px "Bricolage Grotesque Variable", sans-serif`
+    context.fillText(overlay, W / 2, sumo ? 97 : camera ? 63 : H / 2 + 8)
+  }
+}
+
+function drawFlatActors(context: CanvasRenderingContext2D, world: Sim, t: number, partyTime: number) {
   drawEffects(context, world, t, true)
   const final = world.finalPoints
   const best = final ? Math.max(...Object.values(final)) : 0
@@ -574,31 +610,129 @@ function draw(world: Sim, t: number) {
     context.globalAlpha = 1
   }
   drawEffects(context, world, t, false)
+}
 
-  context.textAlign = 'center'
-  context.textBaseline = 'middle'
-  const remaining = Math.max(0, Math.ceil((LIVE_COUNTDOWN_MS + world.duration - t) / 1000))
-  if (t >= LIVE_COUNTDOWN_MS) {
-    context.font = '800 54px "Bricolage Grotesque Variable", sans-serif'
-    if (world.party && !world.ended) {
-      context.fillStyle = '#271947e8'
+function drawDioramaActors(context: CanvasRenderingContext2D, camera: DioramaCamera, world: Sim, t: number, partyTime: number) {
+  const sumo = world.game === 'sumo'
+  const tileGame = world.game === 'tiles' ? world.party?.game : undefined
+  const gentle = reducedMotion.matches
+  const best = world.finalPoints && Math.max(...Object.values(world.finalPoints))
+  const actors = world.bodies.flatMap((body) => {
+    const fall = body.outAt === undefined ? -1 : (t - body.outAt) / 520
+    if (fall >= 1) return []
+    const falling = fall >= 0
+    const jumpUntil = world.party?.bodies[body.index].jumpUntil ?? 0
+    const jump = !falling && jumpUntil > partyTime ? Math.sin(Math.PI * (jumpUntil - partyTime) / TILE_JUMP) : 0
+    const dashing = Math.max(0, 1 - (t - body.dashAt) / 220)
+    const hit = Math.max(body.hitAt ?? -Infinity, body.lastHit?.at ?? -Infinity)
+    const bracing = Math.max(0, 1 - (t - hit) / 185)
+    const victorious = world.finalPoints?.[body.id] === best && best !== undefined
+    const mood: VinylMood = falling ? 'fall' : dashing > 0 || bracing > 0 ? 'shove' : t < body.cheerUntil || victorious ? 'smirk' : 'idle'
+    const drift = falling && sumo && !gentle ? fall * 0.096 : 0
+    const x = body.x + body.vx * drift
+    const y = body.y + body.vy * drift
+    const height = gentle ? 1 + jump * 16 : 7 + jump * 59 - (falling ? 190 * fall ** 1.45 : 0)
+    const alpha = falling ? 1 - Math.max(0, (fall - .26) / .74)
+      : body.ghostUntil && t < body.ghostUntil ? .73 : 1
+    const covered = tileGame?.tileSupported?.(body.x, body.y, partyTime) ?? !falling
+    return [{ body, x, y, fall, falling, jump, height, alpha, mood, dashing, bracing, covered }]
+  }).sort((a, b) => Number(b.falling) - Number(a.falling) || a.y - b.y)
+
+  for (const actor of actors) {
+    const { x, y, covered, jump, fall, falling, body, alpha } = actor
+    context.save()
+    if (falling && !tileGame && y < SUMO.cy) clipBehindSumoDeck(context, camera)
+    if (tileGame && !covered) tileGame.clipTileHole?.(context, body.x, body.y)
+    const lower = !covered
+    context.globalAlpha = alpha * (lower ? .25 : .86 - jump * .44)
+    camera.ground(context, lower ? -(falling ? 105 + fall * 37 : 105) : 0)
+    const radius = body.r * (lower ? 1.24 : 0.9 + jump * .25)
+    context.translate(x, y)
+    context.scale(1, .75)
+    if (sumo) {
+      context.globalAlpha = lower ? alpha : 1
+      context.fillStyle = showColors.ink
       context.beginPath()
-      context.roundRect(W - 135, 22, 110, 77, 24)
+      context.ellipse(4, 8, radius, radius * .66, 0, 0, 2 * Math.PI)
       context.fill()
+    } else {
+      const shadow = context.createRadialGradient(0, 1, 0, 0, 1, radius)
+      shadow.addColorStop(0, '#21131ac7')
+      shadow.addColorStop(.42, '#20121a9e')
+      shadow.addColorStop(1, '#20121a00')
+      context.fillStyle = shadow
+      context.fillRect(-radius, -radius, radius * 2, radius * 2 + 1)
     }
-    context.fillStyle = world.party ? '#ffffff' : '#271947'
-    context.fillText(world.ended ? '' : `${remaining}`, W - 80, 62)
+    context.restore()
   }
-  const overlay = t < LIVE_COUNTDOWN_MS ? String(Math.ceil((LIVE_COUNTDOWN_MS - t) / 1000)) : t < LIVE_COUNTDOWN_MS + 700 ? gameText('¡Ya!', 'Go!') : world.ended ? gameText('¡Tiempo!', 'Time!') : ''
-  if (overlay) {
-    context.fillStyle = '#271947cc'
-    context.beginPath()
-    context.roundRect(W / 2 - 260, H / 2 - 110, 520, 220, 36)
-    context.fill()
-    context.fillStyle = '#e5fa73'
-    context.font = '850 150px "Bricolage Grotesque Variable", sans-serif'
-    context.fillText(overlay, W / 2, H / 2 + 8)
+
+  if (sumo) {
+    for (const effect of world.effects) {
+      if (effect.kind !== 'impact' && effect.kind !== 'fall') continue
+      const age = (t - effect.at) / 310
+      if (age >= 1) continue
+      const sprite = sumoEffectImage(effect.kind)
+      if (!sprite) continue
+      const point = camera.project(effect.x, effect.y)
+      const size = gentle ? 82 : 73 + age * 54
+      context.save()
+      context.globalAlpha = 1 - age
+      context.drawImage(sprite, point.x - size / 2, point.y - size, size, size)
+      context.restore()
+    }
   }
+
+  for (const { body, x, y, height, fall, falling, alpha, mood, dashing, bracing } of actors) {
+    const point = camera.project(x, y, height)
+    const width = body.r * (sumo ? 2.65 : 2.15) * (falling ? 1 - fall * .37 : 1)
+    const move = camera.project(x + body.vx, y + body.vy)
+    const ground = camera.project(x, y)
+    const lean = Math.max(-1, Math.min(1, (move.x - ground.x) / 600))
+    context.save()
+    if (falling && !tileGame && y < SUMO.cy) clipBehindSumoDeck(context, camera)
+    if (falling && height < -38) tileGame?.clipTileHole?.(context, body.x, body.y)
+    context.globalAlpha = alpha
+    context.imageSmoothingQuality = 'high'
+    if (sumo) {
+      const sprite = sumoAvatarImage(body, falling ? 'ko' : mood === 'idle' ? 'idle' : 'happy')
+      if (sprite) {
+        const height = width * 120 / 110
+        context.translate(point.x, point.y)
+        if (!gentle) context.rotate(lean * .25 + (falling ? .45 * fall * body.facing : 0))
+        context.drawImage(sprite, -width / 2, -height * .92, width, height)
+      }
+    } else {
+      drawVinylGhost(context, body, {
+        x: point.x, y: point.y, width, facing: body.facing,
+        lean: gentle ? 0 : lean * (.14 + dashing * .15) + (falling ? .45 * fall * body.facing : 0),
+        stretch: gentle ? 0 : dashing * .13 + bracing * .12,
+        mood,
+      })
+    }
+    context.restore()
+    if (falling) continue
+    const name = Array.from(body.name).slice(0, 10).join('')
+    context.font = `800 ${sumo ? 34 : 25}px "Bricolage Grotesque Variable", sans-serif`
+    context.textAlign = 'center'
+    context.textBaseline = 'middle'
+    context.lineJoin = 'round'
+    context.lineWidth = 7
+    context.strokeStyle = sumo ? showColors.ink : '#221621'
+    context.fillStyle = sumo ? showColors.ghost : '#fff5e8'
+    context.strokeText(name, ground.x, ground.y + 19)
+    context.fillText(name, ground.x, ground.y + 19)
+  }
+}
+
+function clipBehindSumoDeck(context: CanvasRenderingContext2D, camera: DioramaCamera) {
+  context.beginPath()
+  context.rect(0, 0, W, H)
+  context.save()
+  camera.ground(context)
+  context.moveTo(SUMO.cx + SUMO.radius, SUMO.cy)
+  context.arc(SUMO.cx, SUMO.cy, SUMO.radius, 0, Math.PI * 2)
+  context.restore()
+  context.clip('evenodd')
 }
 
 /** Dibuja el fantasma flotando sobre su sombra. El cuerpo coincide con el círculo de la física. */
@@ -653,9 +787,13 @@ export function mountPad(pad: HTMLElement, roundId: string, send: (input: LiveIn
   const stick = pad.querySelector<HTMLElement>('.stick')!
   const knob = pad.querySelector<HTMLElement>('.knob')!
   const button = pad.querySelector<HTMLButtonElement>('.live-button')!
+  const floatingZone = pad.hasAttribute('data-floating-stick') ? pad.querySelector<HTMLElement>('.sumo-move-zone') : null
+  const pointerZone = floatingZone ?? stick
   const current = { x: 0, y: 0, b: buttonSequence }
   const keys = new Set<string>()
   let pointer: number | null = null
+  let originX = 0
+  let originY = 0
   let sentAt = 0
   let sentKey = ''
 
@@ -674,6 +812,11 @@ export function mountPad(pad: HTMLElement, roundId: string, send: (input: LiveIn
     knob.style.transform = `translate(${x * scale * 50}%, ${y * scale * 50}%)`
   }
   const fromPointer = (event: PointerEvent) => {
+    if (floatingZone) {
+      const reach = stick.offsetWidth * .4
+      setVector((event.clientX - originX) / reach, (event.clientY - originY) / reach)
+      return
+    }
     const rect = stick.getBoundingClientRect()
     const radius = rect.width / 2
     setVector((event.clientX - rect.left - radius) / (radius * 0.8), (event.clientY - rect.top - radius) / (radius * 0.8))
@@ -683,7 +826,7 @@ export function mountPad(pad: HTMLElement, roundId: string, send: (input: LiveIn
     current.b = buttonSequence
     button.classList.add('is-pressed')
     setTimeout(() => button.classList.remove('is-pressed'), 140)
-    navigator.vibrate?.(15)
+    if (typeof navigator.vibrate === 'function') navigator.vibrate(floatingZone ? 30 : 15)
     flush(true)
   }
   const fromKeys = () => {
@@ -693,8 +836,9 @@ export function mountPad(pad: HTMLElement, roundId: string, send: (input: LiveIn
   }
 
   const reset = () => {
-    if (pointer !== null && stick.hasPointerCapture(pointer)) stick.releasePointerCapture(pointer)
+    if (pointer !== null && pointerZone.hasPointerCapture(pointer)) pointerZone.releasePointerCapture(pointer)
     pointer = null
+    stick.classList.remove('is-tracking')
     keys.clear()
     setVector(0, 0)
     flush(true)
@@ -702,12 +846,27 @@ export function mountPad(pad: HTMLElement, roundId: string, send: (input: LiveIn
   const down = (event: PointerEvent) => {
     if (paused() || pointer !== null || event.button !== 0) return
     pointer = event.pointerId
-    stick.setPointerCapture(event.pointerId)
+    pointerZone.setPointerCapture(event.pointerId)
+    if (floatingZone) {
+      const bounds = floatingZone.getBoundingClientRect()
+      originX = event.clientX
+      originY = event.clientY
+      stick.style.left = `${originX - bounds.left}px`
+      stick.style.top = `${originY - bounds.top}px`
+      stick.classList.add('is-tracking')
+      if (typeof navigator.vibrate === 'function') navigator.vibrate(30)
+    }
     fromPointer(event)
     flush()
   }
   const move = (event: PointerEvent) => { if (event.pointerId === pointer) { fromPointer(event); flush() } }
-  const up = (event: PointerEvent) => { if (event.pointerId !== pointer) return; pointer = null; setVector(0, 0); flush(true) }
+  const up = (event: PointerEvent) => {
+    if (event.pointerId !== pointer) return
+    pointer = null
+    stick.classList.remove('is-tracking')
+    setVector(0, 0)
+    flush(true)
+  }
   const buttonDown = (event: PointerEvent) => { if (event.button === 0 && !paused()) { event.preventDefault(); press() } }
   const click = (event: MouseEvent) => { if (!event.detail && !paused()) press() }
   const keyDown = (event: KeyboardEvent) => {
@@ -718,16 +877,17 @@ export function mountPad(pad: HTMLElement, roundId: string, send: (input: LiveIn
   const keyUp = (event: KeyboardEvent) => { if (keys.delete(event.code)) { fromKeys(); flush(true) } }
   const keepAlive = setInterval(() => flush(), 120)
 
-  stick.addEventListener('pointerdown', down)
-  stick.addEventListener('pointermove', move)
-  stick.addEventListener('pointerup', up)
-  stick.addEventListener('pointercancel', up)
-  stick.addEventListener('lostpointercapture', up)
+  pointerZone.addEventListener('pointerdown', down)
+  pointerZone.addEventListener('pointermove', move)
+  pointerZone.addEventListener('pointerup', up)
+  pointerZone.addEventListener('pointercancel', up)
+  pointerZone.addEventListener('lostpointercapture', up)
   button.addEventListener('pointerdown', buttonDown)
   button.addEventListener('click', click)
   window.addEventListener('keydown', keyDown)
   window.addEventListener('keyup', keyUp)
   window.addEventListener('blur', reset)
+  if (floatingZone) window.addEventListener('resize', reset)
   resetPad = reset
   detachPad = () => {
     reset()
@@ -735,6 +895,7 @@ export function mountPad(pad: HTMLElement, roundId: string, send: (input: LiveIn
     window.removeEventListener('keydown', keyDown)
     window.removeEventListener('keyup', keyUp)
     window.removeEventListener('blur', reset)
+    if (floatingZone) window.removeEventListener('resize', reset)
     resetPad = undefined
     detachPad = undefined
   }

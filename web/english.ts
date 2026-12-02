@@ -27,6 +27,9 @@ const ENGLISH_GAMES: Record<Game, { name: string; label: string; rule: string }>
   dodge: { name: 'Dodgeball', label: 'Aim', rule: 'Pick up a ball, aim with the joystick and throw it. Hits earn points, and getting hit costs you.' },
   higher: { name: 'Higher or Lower?', label: 'Trivia', rule: 'Compare the two things on the TV. Guess if the second number is higher or lower. Get all six right for a bonus.' },
   estimate: { name: 'Best Guess', label: 'Estimation', rule: 'Enter your estimate on your phone. The closer you get to the right answer, the more points you score.' },
+  bank: { name: 'Cash Out', label: 'Risk', rule: 'The counter rises until it breaks. Tap “Cash out” to bank your points. If it breaks first, you score zero that heat.' },
+  hot: { name: 'Hot Ghost', label: 'Passing', rule: 'Hold the ghost to earn points, then pass it in time. If it bursts while you’re holding it, you lose your points for that heat.' },
+  cursed: { name: 'Cursed Count', label: 'Coordination', rule: 'Tap to count to 12. If two people tap at almost the same time, both lose a point. Each clean tap earns one point, and the last one earns a bonus.' },
 }
 
 export const gameCopy = (game: Game) => language() === 'en' ? ENGLISH_GAMES[game] : GAMES[game]
@@ -66,6 +69,7 @@ const ENGLISH_NOTICES = new Map(Object.entries({
   "Resultado inválido.": "Invalid result.",
   "Elige un minijuego disponible.": "Choose an available minigame.",
   "Elige minijuegos disponibles.": "Choose available minigames.",
+  "Elige un modo disponible.": "Choose an available mode.",
   "Revisa la cantidad y la dificultad de los bots.": "Check the number and difficulty of the bots.",
   "Ese jugador ya salió.": "That player has already left.",
   "Solo la pantalla grande puede quitar a un jugador conectado.": "Only the TV can remove a connected player.",

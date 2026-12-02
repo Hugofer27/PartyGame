@@ -3,8 +3,8 @@
  * Solo suena la tele. Los navegadores piden un toque antes de sonar, así que `unlock()`
  * se llama desde un gesto de la persona.
  */
-export type Track = 'lobby' | 'think' | 'action' | 'results' | 'finale'
-export type Effect = 'boo' | 'ready' | 'pop' | 'tick' | 'go' | 'reveal' | 'tally' | 'fanfare' | 'dash' | 'bump' | 'fall' | 'whistle'
+export type Track = 'lobby' | 'think' | 'action' | 'results' | 'finale' | 'brindis' | 'brindisRush'
+export type Effect = 'boo' | 'ready' | 'pop' | 'tick' | 'go' | 'reveal' | 'tally' | 'fanfare' | 'dash' | 'bump' | 'fall' | 'whistle' | 'toast'
 export type SoundState = 'on' | 'off' | 'locked'
 
 const STORAGE_KEY = 'juegoparty:sonido'
@@ -133,6 +133,10 @@ const EFFECTS: Record<Effect, (at: number) => void> = {
   go: (at) => { for (const note of [72, 76, 79, 84]) tone({ at, freq: hz(note), dur: 0.42, wave: 'square', gain: 0.06 }); tone({ at, freq: hz(48), dur: 0.3, wave: 'triangle', gain: 0.25 }) },
   reveal: (at) => { hiss({ at, dur: 0.35, freq: 400, to: 4000, q: 2, gain: 0.12 }); tone({ at: at + 0.28, freq: hz(88), dur: 0.7, wave: 'triangle', gain: 0.14 }); tone({ at: at + 0.28, freq: hz(95), dur: 0.7, gain: 0.06 }) },
   tally: (at) => { [79, 83, 86, 91].forEach((note, index) => tone({ at: at + index * 0.07, freq: hz(note), dur: 0.14, wave: 'square', gain: 0.07 })) },
+  toast: (at) => {
+    tone({ at: at + 0.55, freq: 110, to: 48, dur: 0.22, gain: 0.28 })
+    for (const note of [76, 81, 88]) tone({ at: at + 0.55, freq: hz(note), dur: 0.34, wave: 'triangle', gain: 0.12 })
+  },
   fanfare: (at) => {
     [72, 76, 79].forEach((note, index) => tone({ at: at + index * 0.13, freq: hz(note), dur: 0.16, wave: 'square', gain: 0.08 }))
     for (const note of [72, 76, 79, 84]) tone({ at: at + 0.42, freq: hz(note), dur: 1.1, wave: 'triangle', gain: 0.12, attack: 0.02 })
@@ -225,7 +229,23 @@ const RESULTS: Song = {
   drums: 'k . h . s . h . k . h . s . h h',
 }
 
-const SONGS: Record<Track, Song> = { lobby: LOBBY, think: THINK, action: ACTION, results: RESULTS, finale: { ...RESULTS, bpm: 126 } }
+const BRINDIS: Song = {
+  bpm: 155,
+  voices: [
+    { wave: 'sawtooth', gain: 0.06, notes: `
+      . . A4 . . C5 . A4 . . E5 . D5 C5 . .   . . G4 . . A4 . G4 . . D5 . C5 A4 . .
+      . . F4 . . A4 . F4 . . C5 . D5 C5 . .   . . E4 . . B4 . E4 G#4 . B4 . E5 - D5 .` },
+    { wave: 'triangle', gain: 0.24, notes: `
+      A2 . A2 . A2 . A3 . A2 . A2 . A3 . G2 .   G2 . G2 . G2 . G3 . G2 . G2 . A2 . G2 .
+      F2 . F2 . F2 . F3 . F2 . F2 . F3 . G2 .   E2 . E2 . E3 . E2 . E2 . B2 . E3 . G#2 .` },
+  ],
+  drums: 'k . h h k . s h k . h h k h s h',
+}
+
+const SONGS: Record<Track, Song> = {
+  lobby: LOBBY, think: THINK, action: ACTION, results: RESULTS, finale: { ...RESULTS, bpm: 126 },
+  brindis: BRINDIS, brindisRush: { ...BRINDIS, bpm: 174, drums: 'k h h h k h s h k h h h k s h s' },
+}
 const compiled = new Map<Track, Compiled>()
 
 function compile(song: Song): Compiled {

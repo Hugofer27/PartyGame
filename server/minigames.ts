@@ -1,11 +1,14 @@
 import { ECHO_BEAT_MS, ECHO_LEAD_MS, type Figure, type Game, type Phase, type StepData } from '../shared/protocol.ts'
 import { MAJORITY, ORDER_SETS, QUIZ, RARE_WORDS, randomInt, shuffle } from './content.ts'
 import { ESTIMATE_QUESTIONS, HIGHER_PAIRS } from './number-content.ts'
+import { BRINDIS_STEP_GAMES } from './brindis.ts'
+import type { BotLevel } from '../shared/protocol.ts'
 
 export type Answers = Record<string, unknown>
 export type Timing = { show: number; play: number; reveal: number }
 type Accept = { value: unknown } | string
-type AcceptInfo = { id: string; now: number; startedAt: number; previous: unknown }
+type AcceptInfo = { id: string; now: number; startedAt: number; previous: unknown; present: string[] }
+type StepBot = { id: string; color: number; bot: BotLevel }
 
 /**
  * Un minijuego por pasos. Cada paso pasa por show (solo la tele mira), play (los teléfonos
@@ -16,10 +19,14 @@ export interface StepGame<D> {
   steps(data: D): number
   timing(data: D, step: number): Timing
   /** Se llama al empezar play. Sirve para preparar opciones que dependen de pasos anteriores. */
-  enter?(data: D, step: number, answers: Answers[]): void
+  enter?(data: D, step: number, answers: Answers[], present: string[]): void
   accept(data: D, step: number, value: unknown, info: AcceptInfo): Accept
   /** Termina play en cuanto responde toda la gente conectada. */
   waitAll: boolean
+  /** Límite de play en milisegundos desde su inicio, si cambia al responder. */
+  playLimit?(data: D, step: number): number | undefined
+  hiddenTimer?: boolean
+  bot?(data: D, step: number, answers: Answers[], bots: StepBot[], present: string[]): { id: string; elapsed: number; value: unknown } | undefined
   score(data: D, step: number, answers: Answers[], ids: string[]): Record<string, number>
   view(data: D, step: number, phase: Phase, answers: Answers[], viewer: string | undefined, host: boolean): StepData
 }
@@ -424,4 +431,4 @@ const estimate: StepGame<{ questions: { question: string; answer: number }[] }> 
   },
 }
 
-export const STEP_GAMES: Partial<Record<Game, StepGame<any>>> = { clock, count, quiz, majority, bluff, echo, order, turbo, higher, estimate }
+export const STEP_GAMES: Partial<Record<Game, StepGame<any>>> = { clock, count, quiz, majority, bluff, echo, order, turbo, higher, estimate, ...BRINDIS_STEP_GAMES }

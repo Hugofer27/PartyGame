@@ -10,7 +10,7 @@ import './landing.css'
 import './index.css'
 import './previews.ts'
 import QRCode from 'qrcode'
-import { EXTRAS, HATS, ROOM_CODE, gameMode, type Action, type BotLevel, type Game, type Phase, type Playlist, type Role, type Session, type Snapshot } from '../shared/protocol.ts'
+import { BRINDIS_RUSH_MS, EXTRAS, HATS, LIVE_COUNTDOWN_MS, ROOM_CODE, gameMode, liveDuration, type Action, type BotLevel, type Game, type MatchMode, type Phase, type Playlist, type Role, type Session, type Snapshot } from '../shared/protocol.ts'
 import { connect, enterRoom } from './connection.ts'
 import { bindPad, paint, type Draft } from './drawing.ts'
 import { handlePress, handleUi, patchHost, playerFrame, tick } from './games.ts'
@@ -19,6 +19,7 @@ import { music, onSoundChange, setSound, sfx, soundState, unlock, type Effect, t
 import { filterLandingGames, home, joinForm, roomView, topbar, waiting } from './view.ts'
 import { changeLanguage, fraction, t } from './i18n.ts'
 import { noticeCopy } from './english.ts'
+import { bindLandingVideo } from './landing-video.ts'
 import { showColors } from '../tailwind.config.ts'
 import { showIcon } from './ui.ts'
 import { ChannelGlitchTransition } from './components/ui/ChannelGlitchTransition.ts'
@@ -35,7 +36,7 @@ const notice = document.querySelector<HTMLElement>('#notice')!
 const pauseStatus = document.querySelector<HTMLElement>('#pause-status')!
 const releaseVersion = document.querySelector<HTMLElement>('#release-version')!
 const themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')!
-const defaultThemeColor = themeColor.content
+const landingThemeColor = themeColor.content
 let state: Snapshot | null = null
 let live: ReturnType<typeof connect> | undefined
 let currentRoute = ''
@@ -50,10 +51,17 @@ let draftKey = ''
 let lastTick = ''
 let soundWasLocked = false
 let creatingRoom = false
+let unbindLandingVideo: (() => void) | undefined
+
+function renderHome(filter?: string) {
+  unbindLandingVideo?.()
+  root.innerHTML = home(filter)
+  unbindLandingVideo = bindLandingVideo(root)
+}
 
 function paintShowTheme(active: boolean) {
   document.body.classList.toggle('ghosthouse-view', active)
-  themeColor.content = active ? showColors.midnight : defaultThemeColor
+  themeColor.content = active ? showColors.midnight : landingThemeColor
 }
 
 function paintPageLanguage() {
@@ -108,6 +116,8 @@ function navigate() {
   if (path === currentRoute) return
   if (currentRoute.startsWith('jugar/') && document.fullscreenElement) void document.exitFullscreen().catch(() => {})
   currentRoute = path
+  unbindLandingVideo?.()
+  unbindLandingVideo = undefined
   music(null)
   live?.close()
   live = undefined
@@ -175,7 +185,8 @@ function navigate() {
   }
   document.body.dataset.view = lobbyLink ? 'entrar' : 'inicio'
   header.innerHTML = topbar(null, !lobbyLink)
-  root.innerHTML = lobbyLink ? joinForm(validCode ? code : '') : home()
+  if (lobbyLink) root.innerHTML = joinForm(validCode ? code : '')
+  else renderHome()
   if (lobbyLink) root.querySelector<HTMLElement>(validCode ? '#nickname' : '#room-code')?.focus()
 }
 
@@ -185,7 +196,13 @@ function frameKey(snapshot: Snapshot) {
   if (snapshot.phase === 'live') return `live:${snapshot.round?.id}:${snapshot.you.role}`
   if (snapshot.phase === 'whoVote') return `who:${snapshot.round?.id}:${snapshot.you.role}:${snapshot.round?.who?.ownVote ?? ''}`
   if (snapshot.you.role === 'player' && step) return playerFrame(snapshot)
-  if (snapshot.you.role === 'host' && snapshot.phase === 'play') return `play-host:${snapshot.round!.id}:${snapshot.round!.step}`
+  if (snapshot.you.role === 'host' && snapshot.phase === 'play') {
+    const round = snapshot.round!
+    const data = round.data
+    const update = data?.kind === 'hot' ? JSON.stringify([data.holder, snapshot.players.map(({ id, name, color, online }) => [id, name, color, online])])
+      : data?.kind === 'cursed' ? `${data.count}:${data.collision?.join(',')}` : ''
+    return `play-host:${round.id}:${round.step}:${update}`
+  }
   if (snapshot.you.role === 'player' && snapshot.phase === 'draw') return `draw:${snapshot.round?.id}:${snapshot.you.submitted}`
   if (snapshot.you.role === 'player' && snapshot.phase === 'trap') return `trap:${snapshot.round?.id}:${snapshot.round?.cue?.id}:${snapshot.you.tapped}`
   if (snapshot.you.role === 'host' && snapshot.phase === 'trap') return `trap-host:${snapshot.round?.id}:${snapshot.round?.cue?.id}`
@@ -222,6 +239,9 @@ function renderRoom(snapshot: Snapshot) {
     return
   }
   const phaseChanged = root.dataset.phase !== snapshot.phase
+  if (phaseChanged && snapshot.you.role === 'player' && document.fullscreenElement && usesAdaptiveController(snapshot)) {
+    screen.orientation?.unlock?.()
+  }
   const wasShow = document.body.classList.contains('ghosthouse-view')
   const gallery = !phaseChanged && root.querySelector<HTMLElement>('.selectable-gallery')
   const galleryOffset = gallery ? gallery.scrollTop : 0
@@ -248,7 +268,7 @@ function renderRoom(snapshot: Snapshot) {
   }
   if (gallery) {
     const nextGallery = root.querySelector<HTMLElement>('.selectable-gallery')
-    if (nextGallery) nextGallery.scrollTop = galleryOffset
+    if (nextGallery && nextGallery.dataset.matchMode === gallery.dataset.matchMode) nextGallery.scrollTop = galleryOffset
   }
   if (replacement && !phaseChanged) root.querySelector<HTMLElement>(replacement)?.focus({ preventScroll: true })
   else if (phaseChanged && previous) root.focus({ preventScroll: true })
@@ -337,9 +357,13 @@ function updatePad() {
 
 function updateClock() {
   const clock = root.querySelector<HTMLElement>('[data-clock]')
-  const end = state?.round?.endsAt
+  const round = state?.round
+  const sumo = state?.phase === 'live' && round?.game === 'sumo' && round.startedAt !== undefined
+  const duration = sumo ? liveDuration(round.game) : Infinity
+  const end = sumo ? round.startedAt! + LIVE_COUNTDOWN_MS + duration : round?.endsAt
   if (!clock || !end) return
-  const seconds = Math.max(0, Math.ceil((end - (state?.round?.pausedAt ?? Date.now() + clockOffset)) / 1000))
+  const remaining = end - (round?.pausedAt ?? Date.now() + clockOffset)
+  const seconds = Math.max(0, Math.ceil(Math.min(remaining, duration) / 1000))
   const text = `${seconds} s`
   if (clock.textContent !== text) clock.textContent = text
   clock.classList.toggle('urgent', seconds <= 5 && (clock.classList.contains('gh-timer') || ['draw', 'clues', 'vote', 'play', 'whoVote'].includes(state!.phase)))
@@ -352,7 +376,13 @@ function updateClock() {
 
 // ——— Sonido de la tele ———
 
-function trackFor(snapshot: Snapshot): Track {
+function trackFor(snapshot: Snapshot, now = snapshot.serverTime): Track | null {
+  if (snapshot.matchMode === 'brindis') {
+    if (snapshot.phase === 'result') return null
+    if (snapshot.phase === 'finished') return 'finale'
+    const rush = snapshot.phase === 'play' && snapshot.round?.data?.kind === 'hot' && now - snapshot.round.startedAt! >= BRINDIS_RUSH_MS
+    return rush ? 'brindisRush' : 'brindis'
+  }
   switch (snapshot.phase) {
     case 'lobby': return 'lobby'
     case 'finished': return 'finale'
@@ -371,10 +401,18 @@ function soundCues(previous: Snapshot | null, next: Snapshot) {
   music(next.round?.pausedAt === undefined ? trackFor(next) : null)
   if (!previous || previous.code !== next.code) return
   if (previous.phase !== next.phase || previous.round?.id !== next.round?.id || previous.round?.step !== next.round?.step) {
+    if (next.matchMode === 'brindis' && next.phase === 'result') {
+      sfx('toast')
+      return
+    }
     const cue = PHASE_CUES[next.phase]
     if (cue) sfx(cue)
     return
   }
+  const before = previous.round?.data
+  const after = next.round?.data
+  if (next.phase === 'play' && after?.kind === 'hot' && before?.kind === 'hot' && after.holder !== before.holder) sfx('dash')
+  if (next.phase === 'play' && after?.kind === 'cursed' && before?.kind === 'cursed' && after.count !== before.count) sfx(after.collision ? 'bump' : 'pop')
   if (next.phase === 'lobby') {
     const readyCount = (snapshot: Snapshot) => snapshot.players.filter(({ ready }) => ready).length
     const restyled = next.players.some((player) => {
@@ -410,6 +448,11 @@ function paintFullscreenButton() {
 }
 document.addEventListener('fullscreenchange', paintFullscreenButton)
 
+function usesAdaptiveController(snapshot: Snapshot | null) {
+  const game = snapshot?.round?.game
+  return game === 'sumo' || game === 'higher' || game === 'bluff'
+}
+
 function paintPauseButton(snapshot: Snapshot) {
   const button = header.querySelector<HTMLButtonElement>('[data-action="pause"]')
   if (!button) return
@@ -431,7 +474,7 @@ async function toggleFullscreen() {
     }
     await document.documentElement.requestFullscreen({ navigationUI: 'hide' })
   } catch {
-    showNotice(player && touch ? 'La pantalla completa no está disponible aquí. Gira el teléfono para jugar en horizontal.' : 'Puedes usar el modo de pantalla completa de tu navegador.')
+    showNotice(player && touch && !usesAdaptiveController(state) ? 'La pantalla completa no está disponible aquí. Gira el teléfono para jugar en horizontal.' : 'Puedes usar el modo de pantalla completa de tu navegador.')
     return
   }
   if (!player) return
@@ -439,7 +482,7 @@ async function toggleFullscreen() {
     if (document.fullscreenElement) await document.exitFullscreen().catch(() => {})
     return
   }
-  if (touch) {
+  if (touch && !usesAdaptiveController(state)) {
     const orientation = screen.orientation as ScreenOrientation & { lock?: (mode: 'landscape') => Promise<void> }
     await orientation?.lock?.('landscape').catch(() => {})
   }
@@ -471,20 +514,23 @@ async function openRoom(button: HTMLButtonElement, code?: string, name?: string)
 
 function releaseButton() {
   clearTimeout(pendingTimer)
-  if (pendingButton) pendingButton.disabled = false
+  if (pendingButton) {
+    pendingButton.disabled = false
+    pendingButton.classList.remove('is-pending')
+  }
   pendingButton = undefined
 }
 
-function sendAction(button: HTMLButtonElement) {
+function sendAction(button: HTMLButtonElement, type = button.dataset.action!) {
   if (!state || pendingButton) return
   const roundId = state.round?.id ?? ''
-  const type = button.dataset.action!
   const playerId = button.dataset.id ?? ''
   let action: Action
   switch (type) {
     case 'start': case 'again': case 'lobby': action = { type }; break
     case 'pause': action = { type, roundId, paused: state.round?.pausedAt === undefined }; break
     case 'playlist': action = { type, playlist: playerId as Playlist }; break
+    case 'matchMode': action = { type, mode: playerId as MatchMode }; break
     case 'selection': {
       const game = playerId as Game
       const selected = state.playlist === 'custom' ? state.selection ?? [] : state.playlist === 'party' ? [] : [state.playlist]
@@ -511,14 +557,36 @@ function sendAction(button: HTMLButtonElement) {
       action = { type, ...look }
       break
     }
-    case 'launch': case 'skip': case 'next': action = { type, roundId }; break
+    case 'launch': case 'skip': case 'next': case 'passBrindis': action = { type, roundId }; break
     case 'vote': case 'whoVote': action = { type, roundId, playerId }; break
     case 'tap': action = { type, roundId, cueId: state.round!.cue!.id }; break
-    case 'answer': action = { type, roundId, step: state.round?.step ?? 0, value: state.round?.data?.kind === 'bluff' ? playerId : Number(playerId) }; break
+    case 'answer': {
+      const kind = state.round?.data?.kind
+      action = { type, roundId, step: state.round?.step ?? 0, value: kind === 'bluff' || kind === 'hot' ? playerId : Number(playerId) }
+      break
+    }
+    case 'definition': {
+      if (state.phase !== 'play' || state.you.answered || state.round?.data?.kind !== 'bluff' || state.round.data.stage !== 'write') return
+      const field = button.form?.querySelector<HTMLTextAreaElement>('#bluff-text')
+      if (!field) return
+      const value = field.value.trim()
+      const length = [...value.replace(/\s+/gu, ' ')].length
+      if (length < 3 || length > 90) {
+        field.setCustomValidity(t('Escribe una definición de 3 a 90 caracteres.', 'Enter a definition of 3 to 90 characters.'))
+        field.reportValidity()
+        return
+      }
+      action = { type: 'answer', roundId, step: state.round.step ?? 0, value }
+      break
+    }
     case 'draw': if (!draft?.strokes.length) return; action = { type, roundId, strokes: draft.strokes }; break
     default: return
   }
   if (live?.send(action)) {
+    if (type === 'definition' || button.classList.contains('gh-step-choice')) {
+      button.classList.add('is-pending')
+      if (typeof navigator.vibrate === 'function') navigator.vibrate(30)
+    }
     pendingButton = button
     button.disabled = true
     pendingTimer = setTimeout(releaseButton, 2500)
@@ -615,7 +683,8 @@ document.addEventListener('click', (event) => {
         root.querySelector<HTMLInputElement>('#nickname')!.value = String(fields.get('name') ?? '')
       } else {
         const filter = root.querySelector<HTMLElement>('[data-ui="game-filter"][aria-pressed="true"]')?.dataset.id
-        root.innerHTML = document.body.dataset.view === 'inicio' ? home(filter) : waiting()
+        if (document.body.dataset.view === 'inicio') renderHome(filter)
+        else root.innerHTML = waiting()
       }
       if (definition !== undefined) {
         const textarea = root.querySelector<HTMLTextAreaElement>('#bluff-text')
@@ -658,6 +727,12 @@ document.addEventListener('click', (event) => {
 })
 
 document.addEventListener('submit', (event) => {
+  if (event.target instanceof HTMLFormElement && event.target.id === 'bluff-form') {
+    event.preventDefault()
+    const button = event.submitter ?? event.target.querySelector('button[type="submit"]')
+    if (button instanceof HTMLButtonElement) sendAction(button, 'definition')
+    return
+  }
   if (!(event.target instanceof HTMLFormElement) || event.target.id !== 'join-form') return
   event.preventDefault()
   const form = event.target
@@ -671,10 +746,16 @@ document.addEventListener('submit', (event) => {
   else void openRoom(form.querySelector('button')!, code, name)
 })
 
+document.addEventListener('input', (event) => {
+  if (event.target instanceof HTMLTextAreaElement && event.target.id === 'bluff-text') event.target.setCustomValidity('')
+})
+
 window.addEventListener('hashchange', navigate)
 window.setInterval(() => {
   updateClock()
-  tick(state, root, (value) => sendAnswer(value), state?.round?.pausedAt ?? Date.now() + clockOffset)
+  const now = state?.round?.pausedAt ?? Date.now() + clockOffset
+  tick(state, root, (value) => sendAnswer(value), now)
+  if (state?.you.role === 'host' && state.phase === 'play' && state.round?.pausedAt === undefined && state.round?.data?.kind === 'hot') music(trackFor(state, now))
 }, 100)
 paintPageLanguage()
 navigate()
