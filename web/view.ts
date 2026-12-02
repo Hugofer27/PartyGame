@@ -131,7 +131,7 @@ export function home(filter: string = 'all') {
   const labels = [t('Todos', 'All games'), t('Acción', 'Action'), t('Ingenio', 'Brain games'), t('Sociales', 'Social')]
   return `<section class="landing-hero" aria-labelledby="welcome">
     <div class="landing-intro">
-      <h1 id="welcome"><span class="landing-title-prefix">The</span> Ghosthouse <span class="landing-title-accent">Show</span></h1>
+      <h1 id="welcome"><span class="landing-title-prefix">The</span> <span class="landing-title-name">Ghosthouse</span> <span class="landing-title-accent">Show</span></h1>
       <p>${t('Dibuja, adivina y compite con tus amigos en el show de Juan Channel. Tu tele es el escenario y tu celular es el mando.', 'Draw, guess and compete with friends on Juan Channel’s show. Your TV is the stage and your phone is the controller.')}</p>
       <div class="landing-actions">${roomButton()}<a class="gh-button gh-button--light" href="#entrar">${showIcon('phone')} ${t('Unirme con código', 'Join with a code')}</a></div>
       <ul class="landing-facts" aria-label="${t('Requisitos', 'What you need')}"><li><span>${showIcon('people')}</span> ${t('2–8 jugadores', '2–8 players')}</li><li><span>${showIcon('check')}</span> ${t('Sin instalar nada', 'Nothing to install')}</li></ul>

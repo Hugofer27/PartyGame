@@ -40,10 +40,19 @@ body[data-view="inicio"] .home-nav .text-button:hover {
   box-shadow: 8px 8px 0 var(--color-ink);
 }
 
+.landing-intro { container-type: inline-size; }
+
 .landing-intro h1 {
-  font-size: clamp(2.5rem, 5.5vw, 5.9rem);
+  --title-size: clamp(2.5rem, 5.5vw, 5.9rem);
+  font-size: var(--title-size);
+  font-size: min(var(--title-size), 15.25cqi);
   line-height: .91;
   text-wrap: initial;
+}
+
+.landing-title-name {
+  display: block;
+  white-space: nowrap;
 }
 
 .landing-title-prefix {
@@ -278,7 +287,7 @@ body[data-view="inicio"] .home-nav .text-button:hover {
 @media (max-width: 710px) {
   body[data-view="inicio"] .topbar { min-height: 3.2rem; }
   .landing-hero { grid-template-columns: 1fr; gap: .7rem; }
-  .landing-intro h1 { font-size: clamp(2.3rem, 9vw, 4.25rem); }
+  .landing-intro h1 { --title-size: clamp(2.3rem, 9vw, 4.25rem); }
   .landing-stage { width: min(100%, 36rem); justify-self: center; }
   .lineup .gallery { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .landing-guide { grid-template-columns: 1fr; }
@@ -294,7 +303,7 @@ body[data-view="inicio"] .home-nav .text-button:hover {
 @media (orientation: landscape) and (max-height: 520px) and (min-width: 600px) {
   body[data-view="inicio"] .topbar { min-height: 3.25rem; }
   .landing-hero { grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr); padding: 1rem 1.25rem; }
-  .landing-intro h1 { font-size: clamp(2rem, 4.8vw, 3.2rem); }
+  .landing-intro h1 { --title-size: clamp(2rem, 4.8vw, 3.2rem); }
   .landing-intro > p { margin: .55rem 0 .7rem; font-size: .9rem; line-height: 1.4; }
   .landing-actions .gh-button { min-height: 44px; padding-inline: .6rem; font-size: .8rem; }
   .landing-facts { margin-top: .75rem; }
