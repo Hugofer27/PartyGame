@@ -6,7 +6,7 @@ Bricolage Grotesque Variable lleva los títulos y los números. DM Sans Variable
 
 ## Portada
 
-La apertura pone los accesos para crear y unirse a una sala junto a una tele y su mando. La tele muestra una captura de Baldosas de `web/assets/landing-baldosas.webp`, tomada del render del juego. El mando combina el fantasma del jugador con el joystick y el botón del minijuego. Debajo, el catálogo permite filtrar por acción, ingenio y juegos sociales antes de explicar cómo entrar por QR o código.
+The Ghosthouse Show abre con Juan Channel y dos fantasmas frente a la mansión. El fondo es midnight, las superficies son mansion y el botón para crear una sala usa ectoplasm. Unirse con código queda junto a esa acción. Bricolage Grotesque da voz a los títulos y Plus Jakarta Sans al texto y los controles. Debajo, el catálogo permite filtrar por acción, ingenio y juegos sociales antes de explicar cómo entrar por QR o código.
 
 El catálogo usa capturas de las vistas reales del juego en `web/assets/previews/` y `web/assets/catalog/`. Las capturas con texto tienen variantes en español e inglés.
 

@@ -35,7 +35,7 @@ const notice = document.querySelector<HTMLElement>('#notice')!
 const pauseStatus = document.querySelector<HTMLElement>('#pause-status')!
 const releaseVersion = document.querySelector<HTMLElement>('#release-version')!
 const themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')!
-const landingThemeColor = themeColor.content
+const defaultThemeColor = themeColor.content
 let state: Snapshot | null = null
 let live: ReturnType<typeof connect> | undefined
 let currentRoute = ''
@@ -53,11 +53,11 @@ let creatingRoom = false
 
 function paintShowTheme(active: boolean) {
   document.body.classList.toggle('ghosthouse-view', active)
-  themeColor.content = active ? showColors.midnight : landingThemeColor
+  themeColor.content = active ? showColors.midnight : defaultThemeColor
 }
 
 function paintPageLanguage() {
-  document.title = t('JuegoParty · Minijuegos para amigos', 'JuegoParty · Minigames for friends')
+  document.title = t('The Ghosthouse Show · Minijuegos para amigos', 'The Ghosthouse Show · Minigames for friends')
   document.querySelector('.skip-link')!.textContent = t('Saltar al contenido', 'Skip to content')
   releaseVersion.textContent = `${t('Versión', 'Version')} ${__JUEGOPARTY_VERSION__} · ${__JUEGOPARTY_REVISION__ || 'local'}`
 }
@@ -130,7 +130,7 @@ function navigate() {
   const code = rawCode.toUpperCase()
   const validCode = ROOM_CODE.test(code)
   const lobbyLink = page === 'entrar'
-  paintShowTheme(lobbyLink || page === 'tele' || page === 'jugar')
+  paintShowTheme(true)
   if (page === 'tele' || page === 'jugar') {
     const role = page === 'tele' ? 'host' : 'player'
     const key = keyFor(role, code)

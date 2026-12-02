@@ -1,7 +1,6 @@
 import { BOT_LEVELS, EXTRAS, GAMES, GAME_KEYS, HATS, INK, MAX_PLAYERS, PARTY_ROUNDS, minimumPlayers, type BotLevel, type Game, type PlayerView, type Snapshot } from '../shared/protocol.ts'
-import landingBaldosas from './assets/landing-baldosas.webp?no-inline'
+import { showColors } from '../tailwind.config.ts'
 import { hideTimer, hostStep, playerStep } from './games.ts'
-import { ghostSvg } from './ghost.ts'
 import { avatar, escape, icon, showIcon } from './ui.ts'
 import { fraction, language, t } from './i18n.ts'
 import { gameCopy } from './english.ts'
@@ -55,9 +54,7 @@ function roundRule(state: Snapshot) {
 }
 
 export function topbar(state: Snapshot | null, home: boolean) {
-  const brand = home ? '<span class="brand-mark">' + icon('spark') + '</span>Juego<span>Party</span>'
-    : `<span class="brand-mark">${showIcon('tv')}</span><span class="gh-brand-name">The Ghosthouse <b>Show</b></span>`
-  return `<a class="brand" href="#inicio" aria-label="${t('Volver al inicio', 'Back to home')}">${brand}</a>
+  return `<a class="brand" href="#inicio" aria-label="${t('The Ghosthouse Show, inicio', 'The Ghosthouse Show, home')}"><span class="brand-mark">${showIcon('tv')}</span><span class="gh-brand-name">The Ghosthouse <b>Show</b></span></a>
     <div class="top-actions${state?.you.role === 'player' ? ' player-tools' : ''}">
     ${home ? `<nav class="home-nav" aria-label="${t('Portada', 'Home')}"><button class="text-button help-link" data-ui="help" data-id="como">${t('Minijuegos', 'Games')}</button><button class="text-button help-link home-how-link" data-ui="help" data-id="como-jugar">${t('Cómo jugar', 'How to play')}</button></nav>` : ''}
     ${state?.you.role === 'host' ? `<button class="text-button pause-toggle" data-action="pause" hidden></button><button class="text-button sound-toggle" data-ui="sound"></button>` : ''}
@@ -76,7 +73,7 @@ function gameTile(game: Game, position?: number) {
   const file = `${language() === 'en' ? 'en-' : ''}${game}`
   const catalogPoster = position === undefined ? catalogPosters[`./assets/catalog/${file}.webp`] ?? catalogPosters[`./assets/catalog/${game}.webp`] : undefined
   const poster = posters[`./assets/previews/${file}.webp`] ?? catalogPoster
-  return `<span class="tile-media ${game}">${poster ? `<img class="tile-poster" src="${poster}" alt="" loading="lazy" width="352" height="198" draggable="false">` : `<span class="game-icon ${game}">${position === undefined ? icon(game) : showIcon(game)}</span>`}<span class="preview-layer" data-preview="${previews[`./assets/previews/${file}.gif`] ?? ''}" aria-hidden="true"></span>
+  return `<span class="tile-media ${game}">${poster ? `<img class="tile-poster" src="${poster}" alt="" loading="lazy" width="352" height="198" draggable="false">` : `<span class="game-icon ${game}">${showIcon(game)}</span>`}<span class="preview-layer" data-preview="${previews[`./assets/previews/${file}.gif`] ?? ''}" aria-hidden="true"></span>
     ${position === undefined ? '' : `<span class="tile-check">${position ? `${showIcon('check')} ${position}` : showIcon('plus')}</span>`}</span>
     <span class="tile-copy"><strong>${copy.name}</strong><small>${copy.label} · ${t('desde', 'from')} ${GAMES[game].minPlayers}</small></span>`
 }
@@ -105,22 +102,28 @@ export function filterLandingGames(container: HTMLElement, filter: string) {
   if (status) status.textContent = t(`${visible} minijuegos disponibles`, `${visible} minigames shown`)
 }
 
-const roomButton = () => `<button class="btn btn-primary" data-ui="create">${t('Crear una sala', 'Create a room')} ${icon('arrow')}</button>`
+const roomButton = () => BrutalButton(`${t('Crear una sala', 'Create a room')} ${showIcon('arrow')}`, { attributes: 'data-ui="create"' })
 
-function landingDemo() {
-  return `<figure class="landing-demo" aria-label="${t('Una partida en la tele y el control en el teléfono', 'A game on the TV and its controller on a phone')}">
-    <div class="landing-tv">
-      <div class="landing-tv-chrome"><span>${gameCopy('tiles').name}</span>${icon('tv')}</div>
-      <img src="${landingBaldosas}" alt="" width="960" height="540" fetchpriority="high">
-    </div>
-    <div class="landing-phone" aria-hidden="true">
-      <div class="landing-phone-screen">
-        <span class="landing-demo-stick"></span>
-        ${ghostSvg({ color: 3, hat: 4, extra: 0 }, 'happy')}
-        <span class="landing-demo-button">${t('Saltar', 'Jump')}</span>
-      </div>
-    </div>
-    <figcaption>${t('Tu móvil es el mando', 'Your phone is the controller')}</figcaption>
+function landingStage() {
+  const { midnight, mansion, ink, crt, volt, magenta } = showColors
+  return `<figure class="landing-stage">
+    <svg class="landing-mansion" viewBox="0 0 540 370" aria-hidden="true">
+      <g stroke="${ink}" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="375" cy="113" r="76" fill="${crt}"/>
+        <path d="M160 274V154l55-37 42 32v-23L312 51l56 75v23l42-32 55 37v120Z" fill="${midnight}"/>
+        <path d="M148 158l67-49 42 30m-9-10 64-86 65 86m-10 10 43-30 67 49M312 43V23l29 9-29 8" fill="none"/>
+        <path d="M192 193v-13a11 11 0 0 1 22 0v13Zm220 0v-13a11 11 0 0 1 22 0v13ZM301 119v-10a11 11 0 0 1 22 0v10Z" fill="${volt}"/>
+        <path d="M229 226v-13a9 9 0 0 1 18 0v13Zm149 0v-13a9 9 0 0 1 18 0v13Z" fill="${magenta}"/>
+        <path d="M81 274h399l32 27H43Z" fill="${mansion}"/>
+        <path d="M43 301h469v16H43Z" fill="${midnight}"/>
+        <path d="M119 287h303" stroke="${crt}"/>
+        <path d="M132 82v20m-10-10h20m304-32v20m-10-10h20" stroke="${crt}"/>
+      </g>
+    </svg>
+    <div class="landing-host">${JuanChannelSVG({ expression: 'burlon' })}</div>
+    <div class="landing-spirit landing-spirit--pink">${GhostAvatarSVG({ color: ghostColors[1], expression: 'happy' })}</div>
+    <div class="landing-spirit landing-spirit--yellow">${GhostAvatarSVG({ color: ghostColors[2], expression: 'idle' })}</div>
+    <figcaption>Juan Channel</figcaption>
   </figure>`
 }
 
@@ -128,16 +131,16 @@ export function home(filter: string = 'all') {
   const labels = [t('Todos', 'All games'), t('Acción', 'Action'), t('Ingenio', 'Brain games'), t('Sociales', 'Social')]
   return `<section class="landing-hero" aria-labelledby="welcome">
     <div class="landing-intro">
-      <h1 id="welcome">${t('La fiesta <em>en tu tele.</em>', 'The party <em>on your TV.</em>')}</h1>
-      <p>${t('Dibuja, adivina y compite con tus amigos. Abre una sala en la pantalla grande y usa el teléfono como control.', 'Draw, guess and compete with friends. Open a room on the big screen and use your phone as a controller.')}</p>
-      <div class="landing-actions">${roomButton()}<a class="btn btn-outline" href="#entrar">${icon('phone')} ${t('Unirme con código', 'Join with a code')}</a></div>
-      <ul class="landing-facts" aria-label="${t('Requisitos', 'What you need')}"><li>${icon('people')} ${t('2–8 jugadores', '2–8 players')}</li><li>${icon('check')} ${t('Sin instalar nada', 'Nothing to install')}</li></ul>
+      <h1 id="welcome"><span class="landing-title-prefix">The</span> Ghosthouse <span class="landing-title-accent">Show</span></h1>
+      <p>${t('Dibuja, adivina y compite con tus amigos en el show de Juan Channel. Tu tele es el escenario y tu celular es el mando.', 'Draw, guess and compete with friends on Juan Channel’s show. Your TV is the stage and your phone is the controller.')}</p>
+      <div class="landing-actions">${roomButton()}<a class="gh-button gh-button--light" href="#entrar">${showIcon('phone')} ${t('Unirme con código', 'Join with a code')}</a></div>
+      <ul class="landing-facts" aria-label="${t('Requisitos', 'What you need')}"><li><span>${showIcon('people')}</span> ${t('2–8 jugadores', '2–8 players')}</li><li><span>${showIcon('check')}</span> ${t('Sin instalar nada', 'Nothing to install')}</li></ul>
     </div>
-    ${landingDemo()}
+    ${landingStage()}
   </section>
   <section id="como" class="lineup" aria-labelledby="lineup-heading" tabindex="-1">
     <div class="lineup-heading"><div><h2 id="lineup-heading">${GAME_KEYS.length} ${t('minijuegos', 'minigames')}</h2><p>${t('Dibujo, dedos rápidos y una que otra traición.', 'Draw, think fast and betray a friend or two.')}</p></div>
-      <div class="landing-filters" role="group" aria-label="${t('Filtrar minijuegos', 'Filter minigames')}">${landingFilters.map((item, index) => `<button type="button" data-ui="game-filter" data-id="${item}" aria-pressed="${item === filter}" aria-controls="landing-games">${labels[index]}</button>`).join('')}</div>
+      <div class="landing-filters" role="group" aria-label="${t('Filtrar minijuegos', 'Filter minigames')}">${landingFilters.map((item, index) => BrutalButton(labels[index], { tone: 'dark', attributes: `data-ui="game-filter" data-id="${item}" aria-pressed="${item === filter}" aria-controls="landing-games"` })).join('')}</div>
     </div>
     <span class="sr-only" role="status" data-game-filter-status></span>
     <ul class="gallery" id="landing-games">${landingOrder.map((game) => {
@@ -158,9 +161,9 @@ export function home(filter: string = 'all') {
     <div class="landing-extras">
       <h2>${t('Haz la fiesta a tu modo', 'Make it your party')}</h2>
       <ul>
-        <li>${icon('people')} <span><strong>${t('Agrega bots a la sala.', 'Add bots to your room.')}</strong> ${t('Elige cuántos y su dificultad.', 'Choose how many and set their difficulty.')}</span></li>
-        <li>${icon('spark')} <span><strong>${t('Viste a tu fantasma.', 'Dress your ghost.')}</strong> ${t('Combina gorros y accesorios para reconocerlo en la tele.', 'Mix hats and accessories so you can spot it on the TV.')}</span></li>
-        <li>${icon('quiz')} <span><strong>${t('¿Quién del grupo?', 'Who in the group?')}</strong> ${t('Vota desde el teléfono entre minijuegos.', 'Vote from your phone between minigames.')}</span></li>
+        <li><span class="landing-guide-icon">${showIcon('people')}</span><span><strong>${t('Agrega bots a la sala.', 'Add bots to your room.')}</strong> ${t('Elige cuántos y su dificultad.', 'Choose how many and set their difficulty.')}</span></li>
+        <li><span class="landing-guide-icon">${showIcon('spark')}</span><span><strong>${t('Viste a tu fantasma.', 'Dress your ghost.')}</strong> ${t('Combina gorros y accesorios para reconocerlo en la tele.', 'Mix hats and accessories so you can spot it on the TV.')}</span></li>
+        <li><span class="landing-guide-icon">${showIcon('quiz')}</span><span><strong>${t('¿Quién del grupo?', 'Who in the group?')}</strong> ${t('Vota desde el teléfono entre minijuegos.', 'Vote from your phone between minigames.')}</span></li>
       </ul>
       ${roomButton()}
     </div>
